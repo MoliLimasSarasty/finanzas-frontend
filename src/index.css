@@ -1,5 +1,37 @@
 @import "tailwindcss";
 
+/* Tokens de las pantallas de acceso (Login y Registro). */
+@theme {
+  --color-billete: #0f3b2e;
+  --color-papel: #f2f5f3;
+  --color-tinta: #16211c;
+  --color-pizarra: #5a6b63;
+  --color-linea: #c9d3ce;
+  --color-sello: #2f9e6e;
+  --color-alerta: #b4232c;
+  --font-marca: "Schibsted Grotesk", ui-sans-serif, system-ui, sans-serif;
+}
+
 body {
   @apply bg-slate-50 text-slate-800;
+}
+
+/* El guilloché se traza una sola vez al abrir la pantalla. */
+.guilloche path {
+  stroke-dasharray: 1 1;
+  stroke-dashoffset: 1;
+  animation: trazar 2.8s cubic-bezier(0.25, 0.7, 0.2, 1) forwards;
+}
+
+@keyframes trazar {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .guilloche path {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
 }
