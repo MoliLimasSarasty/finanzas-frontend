@@ -3,6 +3,8 @@ import { AuthProvider } from './context/AuthContext'
 import ProtectedRoute from './components/ProtectedRoute'
 import Layout from './components/Layout'
 import Login from './pages/Login'
+import Registro from './pages/Registro'
+import VerificarCorreo from './pages/VerificarCorreo'
 import Dashboard from './pages/Dashboard'
 import Transactions from './pages/Transactions'
 import Debts from './pages/Debts'
@@ -18,6 +20,8 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<Login />} />
+          <Route path="/registro" element={<Registro />} />
+          <Route path="/verificar-correo" element={<VerificarCorreo />} />
 
           {/* Todo lo de adentro exige sesión iniciada */}
           <Route element={<ProtectedRoute />}>

@@ -46,19 +46,26 @@ export function AuthTitle({ title, children }) {
   )
 }
 
-// Campo con etiqueta asociada y, opcionalmente, una ayuda debajo.
-export function AuthField({ label, hint, children }) {
+// Campo con etiqueta asociada y, opcionalmente, una ayuda y un error debajo.
+export function AuthField({ label, hint, error, children }) {
   const id = useId()
   const hintId = hint ? `${id}-ayuda` : undefined
+  const errorId = error ? `${id}-error` : undefined
+  const describedBy = [hintId, errorId].filter(Boolean).join(' ') || undefined
   return (
     <div className="mb-5">
       <label htmlFor={id} className="mb-1.5 block text-sm font-medium">
         {label}
       </label>
-      {children({ id, 'aria-describedby': hintId })}
+      {children({ id, 'aria-describedby': describedBy, 'aria-invalid': error ? true : undefined })}
       {hint && (
         <p id={hintId} className="mt-1.5 text-sm text-pizarra">
           {hint}
+        </p>
+      )}
+      {error && (
+        <p id={errorId} className="mt-1.5 text-sm text-alerta">
+          {error}
         </p>
       )}
     </div>

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { registrar } from '../api/services'
-import { mensajeDeError } from '../api/client'
+import { erroresDeFormulario } from '../api/client'
 import AuthLayout, { AuthError, AuthField, AuthTitle, PasswordInput, authButton, authInput, authLink } from '../components/AuthLayout'
 
 export default function Registro() {
@@ -12,6 +12,7 @@ export default function Registro() {
   const [contrasena, setContrasena] = useState('')
   const [aceptaPolitica, setAceptaPolitica] = useState(false)
   const [error, setError] = useState('')
+  const [camposError, setCamposError] = useState({})
   const [mensaje, setMensaje] = useState('')
   const [loading, setLoading] = useState(false)
 
@@ -20,12 +21,15 @@ export default function Registro() {
   const handleSubmit = async (e) => {
     e.preventDefault()
     setError('')
+    setCamposError({})
     setLoading(true)
     try {
       const data = await registrar({ nombre, correo, contrasena })
       setMensaje(data.mensaje)
     } catch (err) {
-      setError(mensajeDeError(err))
+      const { general, campos } = erroresDeFormulario(err)
+      setError(general)
+      setCamposError(campos)
     } finally {
       setLoading(false)
     }
@@ -47,7 +51,7 @@ export default function Registro() {
       <AuthTitle title="Crea tu cuenta">Solo necesitas tu nombre, un correo y una contraseña.</AuthTitle>
 
       <form onSubmit={handleSubmit}>
-        <AuthField label="Nombre">
+        <AuthField label="Nombre" error={camposError.nombre}>
           {(field) => (
             <input
               {...field}
@@ -61,7 +65,7 @@ export default function Registro() {
           )}
         </AuthField>
 
-        <AuthField label="Correo">
+        <AuthField label="Correo" error={camposError.correo}>
           {(field) => (
             <input
               {...field}
@@ -76,7 +80,7 @@ export default function Registro() {
           )}
         </AuthField>
 
-        <AuthField label="Contraseña" hint="Entre 12 y 64 caracteres.">
+        <AuthField label="Contraseña" hint="Entre 12 y 64 caracteres." error={camposError.contrasena}>
           {(field) => (
             <PasswordInput
               {...field}

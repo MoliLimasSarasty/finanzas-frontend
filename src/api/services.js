@@ -1,9 +1,20 @@
 import client from './client'
 import { mockSummary, mockTransactions, mockDebts, mockCategories, mockBudgets } from '../data/mock'
 
-// Mientras el backend no esté listo, USE_MOCK = true devuelve datos de prueba.
-// Cuando tu compañero tenga los endpoints, cámbialo a false.
-const USE_MOCK = true
+// Datos de prueba por módulo: true usa el mock, false llama al backend.
+// Cada módulo se pasa a false cuando su pantalla se conecta a la API.
+// Deudas (y el simulador, que las usa) no existen en el backend: siguen con mock.
+const MOCK = {
+  auth: false,
+  categorias: true,
+  movimientos: true,
+  presupuestos: true,
+  dashboard: true,
+  deudas: true,
+}
+
+// Versión de la política de tratamiento de datos que acepta el usuario al registrarse.
+const VERSION_POLITICA = '1.0'
 
 const fake = (data) => new Promise((resolve) => setTimeout(() => resolve(data), 300))
 
@@ -13,14 +24,47 @@ let debts = [...mockDebts]
 let categories = [...mockCategories]
 let budgets = [...mockBudgets]
 
-export async function login(email, password) {
-  if (USE_MOCK) return fake({ token: 'token-de-prueba', name: email.split('@')[0] })
-  const { data } = await client.post('/auth/login', { email, password })
+// ---------- Sesión ----------
+
+// Devuelve { token, nombre, expiraEn, estado }. expiraEn es una fecha ISO-8601 (Instant del backend).
+// estado es PENDIENTE_VERIFICACION (aún no confirmó el correo) o ACTIVA.
+export async function login(correo, contrasena) {
+  if (MOCK.auth) {
+    const expiraEn = new Date(Date.now() + 15 * 60 * 1000).toISOString()
+    return fake({ token: 'token-de-prueba', nombre: correo.split('@')[0], expiraEn, estado: 'ACTIVA' })
+  }
+  const { data } = await client.post('/auth/inicio-sesion', { correo, contrasena })
+  return {
+    token: data.tokenAcceso,
+    nombre: data.usuario?.nombre,
+    expiraEn: data.expiraEn,
+    estado: data.usuario?.estado,
+  }
+}
+
+// Responde 202 con { mensaje }. La cuenta puede iniciar sesión aunque no haya verificado el correo.
+export async function registrar({ nombre, correo, contrasena }) {
+  const solicitud = { nombre, correo, contrasena, aceptaPolitica: true, versionPolitica: VERSION_POLITICA }
+  if (MOCK.auth) return fake({ mensaje: 'Registro simulado.' })
+  const { data } = await client.post('/auth/registro', solicitud)
+  return data
+}
+
+// Confirma el correo con el token del enlace. Responde 204 sin cuerpo; 400 si el token no sirve.
+export async function verificarCorreo(token) {
+  if (MOCK.auth) return fake(null)
+  await client.post('/auth/verificacion-correo', { token })
+}
+
+// Vuelve a enviar el correo de verificación al usuario con sesión. Responde 202 con { mensaje }.
+export async function reenviarVerificacion() {
+  if (MOCK.auth) return fake({ mensaje: 'Reenvío simulado.' })
+  const { data } = await client.post('/auth/verificacion-correo/reenvio')
   return data
 }
 
 export async function getSummary() {
-  if (USE_MOCK) return fake(mockSummary)
+  if (MOCK.dashboard) return fake(mockSummary)
   const { data } = await client.get('/dashboard/summary')
   return data
 }
@@ -28,13 +72,13 @@ export async function getSummary() {
 // ---------- Movimientos (ingresos y gastos) ----------
 
 export async function getTransactions() {
-  if (USE_MOCK) return fake(transactions)
+  if (MOCK.movimientos) return fake(transactions)
   const { data } = await client.get('/transactions')
   return data
 }
 
 export async function createTransaction(transaction) {
-  if (USE_MOCK) {
+  if (MOCK.movimientos) {
     const created = { ...transaction, id: Date.now() }
     transactions = [...transactions, created]
     return fake(created)
@@ -44,7 +88,7 @@ export async function createTransaction(transaction) {
 }
 
 export async function updateTransaction(id, transaction) {
-  if (USE_MOCK) {
+  if (MOCK.movimientos) {
     const updated = { ...transaction, id }
     transactions = transactions.map((t) => (t.id === id ? updated : t))
     return fake(updated)
@@ -54,7 +98,7 @@ export async function updateTransaction(id, transaction) {
 }
 
 export async function deleteTransaction(id) {
-  if (USE_MOCK) {
+  if (MOCK.movimientos) {
     transactions = transactions.filter((t) => t.id !== id)
     return fake(null)
   }
@@ -64,13 +108,13 @@ export async function deleteTransaction(id) {
 // ---------- Categorías ----------
 
 export async function getCategories() {
-  if (USE_MOCK) return fake(categories)
+  if (MOCK.categorias) return fake(categories)
   const { data } = await client.get('/categories')
   return data
 }
 
 export async function createCategory(category) {
-  if (USE_MOCK) {
+  if (MOCK.categorias) {
     const created = { ...category, id: Date.now() }
     categories = [...categories, created]
     return fake(created)
@@ -80,7 +124,7 @@ export async function createCategory(category) {
 }
 
 export async function updateCategory(id, category) {
-  if (USE_MOCK) {
+  if (MOCK.categorias) {
     const old = categories.find((c) => c.id === id)
     const updated = { ...category, id }
     categories = categories.map((c) => (c.id === id ? updated : c))
@@ -99,7 +143,7 @@ export async function updateCategory(id, category) {
 }
 
 export async function deleteCategory(id) {
-  if (USE_MOCK) {
+  if (MOCK.categorias) {
     const old = categories.find((c) => c.id === id)
     categories = categories.filter((c) => c.id !== id)
     // Si la categoría tenía presupuesto, también se elimina.
@@ -112,13 +156,13 @@ export async function deleteCategory(id) {
 // ---------- Deudas ----------
 
 export async function getDebts() {
-  if (USE_MOCK) return fake(debts)
+  if (MOCK.deudas) return fake(debts)
   const { data } = await client.get('/debts')
   return data
 }
 
 export async function createDebt(debt) {
-  if (USE_MOCK) {
+  if (MOCK.deudas) {
     const created = { ...debt, id: Date.now() }
     debts = [...debts, created]
     return fake(created)
@@ -128,7 +172,7 @@ export async function createDebt(debt) {
 }
 
 export async function updateDebt(id, debt) {
-  if (USE_MOCK) {
+  if (MOCK.deudas) {
     const updated = { ...debt, id }
     debts = debts.map((d) => (d.id === id ? updated : d))
     return fake(updated)
@@ -138,7 +182,7 @@ export async function updateDebt(id, debt) {
 }
 
 export async function deleteDebt(id) {
-  if (USE_MOCK) {
+  if (MOCK.deudas) {
     debts = debts.filter((d) => d.id !== id)
     return fake(null)
   }
@@ -148,13 +192,13 @@ export async function deleteDebt(id) {
 // ---------- Presupuestos ----------
 
 export async function getBudgets() {
-  if (USE_MOCK) return fake(budgets)
+  if (MOCK.presupuestos) return fake(budgets)
   const { data } = await client.get('/budgets')
   return data
 }
 
 export async function createBudget(budget) {
-  if (USE_MOCK) {
+  if (MOCK.presupuestos) {
     const created = { ...budget, id: Date.now() }
     budgets = [...budgets, created]
     return fake(created)
@@ -164,7 +208,7 @@ export async function createBudget(budget) {
 }
 
 export async function updateBudget(id, budget) {
-  if (USE_MOCK) {
+  if (MOCK.presupuestos) {
     const updated = { ...budget, id }
     budgets = budgets.map((b) => (b.id === id ? updated : b))
     return fake(updated)
@@ -174,7 +218,7 @@ export async function updateBudget(id, budget) {
 }
 
 export async function deleteBudget(id) {
-  if (USE_MOCK) {
+  if (MOCK.presupuestos) {
     budgets = budgets.filter((b) => b.id !== id)
     return fake(null)
   }

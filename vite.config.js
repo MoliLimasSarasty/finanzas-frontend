@@ -6,9 +6,11 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
-    // Las peticiones a /api se reenvían al backend Spring Boot (puerto 8080)
+    // Mientras no haya gateway, el proxy reparte las peticiones entre los servicios del backend.
+    // El orden importa: la regla más específica va primero.
     proxy: {
-      '/api': 'http://localhost:8080',
+      '/api/v1/auth': 'http://localhost:8081', // identidad
+      '/api/v1': 'http://localhost:8082', // finanzas
     },
   },
 })
