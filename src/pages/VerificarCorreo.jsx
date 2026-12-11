@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { useAuth } from '../context/AuthContext'
+import { useAuth } from '../context/useAuth'
 import { verificarCorreo } from '../api/services'
 import { mensajeDeError } from '../api/client'
 import AuthLayout, { AuthTitle, authButton } from '../components/AuthLayout'
@@ -70,7 +70,9 @@ export default function VerificarCorreo() {
     return (
       <AuthLayout>
         <div role="status">
-          <AuthTitle title="Correo verificado">Ya puedes iniciar sesión.</AuthTitle>
+          <AuthTitle title="Correo verificado">
+            {isLoggedIn ? 'Tu cuenta ya está activa.' : 'Ya puedes iniciar sesión.'}
+          </AuthTitle>
         </div>
         {isLoggedIn ? (
           <Link to="/" className={botonClass}>
