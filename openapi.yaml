@@ -6,18 +6,24 @@ info:
     Contrato entre el frontend (React) y el backend (Spring Boot) de SmartKash.
 
     Convenciones:
-    - Todas las rutas cuelgan de `/api`. En desarrollo, Vite redirige `/api` a http://localhost:8080.
-    - Todas las rutas, excepto `/auth/*`, exigen `Authorization: Bearer <token>` (JWT).
-      Cada usuario solo ve y modifica sus propios datos.
+    - Todas las rutas cuelgan de `/api/v1`. En desarrollo, el proxy de Vite envía `/api/v1/auth`
+      al servicio de identidad (http://localhost:8081) y el resto de `/api/v1` al de finanzas
+      (http://localhost:8082).
+    - Todas las rutas exigen `Authorization: Bearer <token>` (JWT), salvo las de `/auth` marcadas
+      con `security: []`. Cada usuario solo ve y modifica sus propios datos.
+    - Las rutas de `/auth` responden los errores con `application/problem+json` (RFC 9457, esquema
+      `Problema`). Las de finanzas siguen documentadas con el esquema `Error` hasta que se migren.
     - Fechas `AAAA-MM-DD`, meses `AAAA-MM`, dinero en COP como entero, tasas como decimal entre 0 y 1.
     - Todo error devuelve el esquema `Error`, con `message` en español y listo para mostrar al usuario.
     - Mientras se decide si usar `categoryId`, los movimientos y presupuestos se relacionan con la categoría por su nombre.
 
 servers:
-  - url: /api
+  - url: /api/v1
     description: Mismo origen que el frontend (proxy de Vite en desarrollo)
-  - url: http://localhost:8080/api
-    description: Backend local directo
+  - url: http://localhost:8081/api/v1
+    description: Servicio de identidad directo (solo rutas /auth)
+  - url: http://localhost:8082/api/v1
+    description: Servicio de finanzas directo
 
 security:
   - bearerAuth: []
@@ -32,56 +38,146 @@ tags:
   - name: Asistente IA
 
 paths:
-  /auth/login:
+  /auth/registro:
+    post:
+      tags: [Autenticación]
+      summary: Crear cuenta
+      description: |
+        Responde siempre 202 con el mismo mensaje, exista o no el correo, para no revelar qué
+        correos están registrados. Envía un correo con el enlace de verificación.
+      operationId: registrar
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegistroSolicitud' }
+      responses:
+        '202':
+          description: Solicitud aceptada (mensaje genérico)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Mensaje' }
+        '400': { $ref: '#/components/responses/Validacion' }
+        '429': { $ref: '#/components/responses/DemasiadosIntentos' }
+
+  /auth/inicio-sesion:
     post:
       tags: [Autenticación]
       summary: Iniciar sesión
-      operationId: login
+      description: |
+        Se puede entrar con la cuenta sin verificar. Además del cuerpo, responde con la cookie
+        `renovacion` (HttpOnly, Secure, SameSite=Strict, Path=/api/v1/auth), que el JavaScript
+        no puede leer.
+      operationId: iniciarSesion
       security: []
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/LoginRequest' }
+            schema: { $ref: '#/components/schemas/InicioSesionSolicitud' }
       responses:
         '200':
           description: Sesión iniciada
+          headers:
+            Set-Cookie:
+              description: Cookie `renovacion` para renovar la sesión
+              schema: { type: string }
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/AuthResponse' }
-        '400': { $ref: '#/components/responses/BadRequest' }
+              schema: { $ref: '#/components/schemas/Sesion' }
+        '400': { $ref: '#/components/responses/Validacion' }
         '401':
-          description: Correo o contraseña incorrectos
+          description: Credenciales incorrectas. Es idéntica si el correo no existe o la contraseña es mala.
           content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-              example: { message: Correo o contraseña incorrectos }
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+        '429': { $ref: '#/components/responses/DemasiadosIntentos' }
 
-  /auth/register:
+  /auth/verificacion-correo:
     post:
       tags: [Autenticación]
-      summary: Crear cuenta (propuesto)
-      description: Crea el usuario y sus 12 categorías por defecto, y devuelve la sesión iniciada.
-      operationId: register
+      summary: Verificar el correo
+      description: |
+        El enlace del correo es `/verificar-correo#token=<valor>`: el token va en el fragmento para
+        que no viaje al servidor ni quede en los registros. El token es de un solo uso.
+      operationId: verificarCorreo
       security: []
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/RegisterRequest' }
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string, minLength: 20, maxLength: 200 }
       responses:
-        '201':
-          description: Cuenta creada
+        '204':
+          description: Correo verificado
+        '400':
+          description: Token inválido, caducado o ya usado
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problema' }
+              example:
+                type: /problemas/regla-negocio
+                title: La operación incumple una regla de negocio
+                status: 400
+                detail: El enlace de verificación no es válido o ha caducado. Inicia sesión y pide uno nuevo.
+                codigo: ENLACE_NO_VALIDO
+
+  /auth/verificacion-correo/reenvio:
+    post:
+      tags: [Autenticación]
+      summary: Reenviar el correo de verificación
+      operationId: reenviarVerificacion
+      responses:
+        '202':
+          description: Correo reenviado
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/AuthResponse' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '409':
-          description: El correo ya está registrado
+              schema: { $ref: '#/components/schemas/Mensaje' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '429': { $ref: '#/components/responses/DemasiadosIntentos' }
+
+  /auth/renovar:
+    post:
+      tags: [Autenticación]
+      summary: Renovar la sesión (pendiente en el backend)
+      description: |
+        Sin cuerpo ni Authorization: la cookie `renovacion` viaja sola. Devuelve una cookie nueva
+        (rotación); reutilizar una cookie ya rotada se trata como robo y cierra todas las sesiones.
+      operationId: renovarSesion
+      security: []
+      responses:
+        '200':
+          description: Sesión renovada
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Error' }
-              example: { message: Ya existe una cuenta con ese correo }
+              schema: { $ref: '#/components/schemas/Sesion' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+
+  /auth/cierre-sesion:
+    post:
+      tags: [Autenticación]
+      summary: Cerrar sesión (pendiente en el backend)
+      operationId: cerrarSesion
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                todas:
+                  type: boolean
+                  default: false
+                  description: true cierra la sesión en todos los dispositivos
+      responses:
+        '204':
+          description: Sesión cerrada
+        '401': { $ref: '#/components/responses/NoAutenticado' }
 
   /dashboard/summary:
     get:
@@ -425,6 +521,32 @@ components:
       schema: { type: integer, format: int64, minimum: 1 }
 
   responses:
+    Validacion:
+      description: Datos inválidos, con el error de cada campo en `errores`
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+          example:
+            type: /problemas/validacion
+            title: Datos de entrada inválidos
+            status: 400
+            detail: Revisa los campos indicados.
+            errores: [{ campo: correo, mensaje: El correo no tiene un formato válido. }]
+    DemasiadosIntentos:
+      description: Demasiados intentos; la cuenta o la IP quedan bloqueadas temporalmente
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+    NoAutenticado:
+      description: Token de acceso ausente, vencido o inválido
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problema' }
+          example:
+            type: /problemas/no-autenticado
+            title: Se requiere autenticación
+            status: 401
+            detail: Se requiere un token de acceso válido.
     BadRequest:
       description: Datos inválidos
       content:
@@ -447,6 +569,27 @@ components:
           example: { message: No encontramos el registro }
 
   schemas:
+    Problema:
+      type: object
+      description: Error RFC 9457 (application/problem+json) de las rutas de /auth
+      required: [type, title, status]
+      properties:
+        type: { type: string, example: /problemas/validacion }
+        title: { type: string, example: Datos de entrada inválidos }
+        status: { type: integer, example: 400 }
+        detail: { type: string, description: Mensaje en español para mostrar al usuario, example: Revisa los campos indicados. }
+        instance: { type: string, example: /api/v1/auth/registro }
+        codigo: { type: string, description: Código estable para distinguir casos de negocio, example: ENLACE_NO_VALIDO }
+        errores:
+          type: array
+          description: Errores de cada campo inválido
+          items:
+            type: object
+            required: [campo, mensaje]
+            properties:
+              campo: { type: string, example: correo }
+              mensaje: { type: string, example: El correo no tiene un formato válido. }
+
     Error:
       type: object
       required: [message]
@@ -470,27 +613,47 @@ components:
       example: 4500000
 
     # ---------- Autenticación ----------
-    LoginRequest:
+    RegistroSolicitud:
       type: object
-      required: [email, password]
+      required: [nombre, correo, contrasena, aceptaPolitica, versionPolitica]
       properties:
-        email: { type: string, format: email, example: ana@correo.com }
-        password: { type: string, format: password, example: secreto123 }
+        nombre: { type: string, minLength: 1, maxLength: 100, example: Ana }
+        correo: { type: string, format: email, maxLength: 254, example: ana@correo.com }
+        contrasena: { type: string, format: password, minLength: 12, maxLength: 64 }
+        aceptaPolitica: { type: boolean, enum: [true] }
+        versionPolitica: { type: string, example: '1.0' }
 
-    RegisterRequest:
+    InicioSesionSolicitud:
       type: object
-      required: [name, email, password]
+      required: [correo, contrasena]
       properties:
-        name: { type: string, minLength: 1, maxLength: 60, example: Ana }
-        email: { type: string, format: email, example: ana@correo.com }
-        password: { type: string, format: password, minLength: 8, example: secreto123 }
+        correo: { type: string, format: email, example: ana@correo.com }
+        contrasena: { type: string, format: password }
 
-    AuthResponse:
+    Mensaje:
       type: object
-      required: [token, name]
+      required: [mensaje]
       properties:
-        token: { type: string, description: JWT, example: eyJhbGciOiJIUzI1NiJ9... }
-        name: { type: string, description: Nombre que se muestra en el menú, example: Ana }
+        mensaje: { type: string, description: Texto para mostrar al usuario }
+
+    Sesion:
+      type: object
+      required: [tokenAcceso, tipoToken, expiraEn, usuario]
+      properties:
+        tokenAcceso: { type: string, description: JWT de acceso }
+        tipoToken: { type: string, enum: [Bearer] }
+        expiraEn: { type: string, format: date-time, description: Caducidad del token de acceso }
+        requiereAceptarPolitica: { type: boolean }
+        eliminacionProgramadaEn: { type: string, format: date-time, nullable: true }
+        usuario:
+          type: object
+          required: [id, nombre, correo, rol, estado]
+          properties:
+            id: { type: string }
+            nombre: { type: string, example: Ana }
+            correo: { type: string, format: email }
+            rol: { type: string }
+            estado: { type: string, enum: [PENDIENTE_VERIFICACION, ACTIVA] }
 
     # ---------- Dashboard ----------
     Summary:

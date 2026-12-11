@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import AvisoVerificacion from './AvisoVerificacion'
 
 const links = [
   { to: '/', label: 'Dashboard' },
@@ -51,6 +52,7 @@ export default function Layout() {
       </aside>
 
       <main className="flex-1 p-4 md:p-8">
+        <AvisoVerificacion />
         <Outlet />
       </main>
     </div>

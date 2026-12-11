@@ -1,6 +1,8 @@
 import { useState } from 'react'
-import { Navigate, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import { erroresDeFormulario } from '../api/client'
+import AuthLayout, { AuthError, AuthField, AuthTitle, PasswordInput, authButton, authInput, authLink } from '../components/AuthLayout'
 
 export default function Login() {
   const { login, isLoggedIn } = useAuth()
@@ -8,6 +10,7 @@ export default function Login() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
+  const [camposError, setCamposError] = useState({})
   const [loading, setLoading] = useState(false)
 
   if (isLoggedIn) return <Navigate to="/" replace />
@@ -15,50 +18,69 @@ export default function Login() {
   const handleSubmit = async (e) => {
     e.preventDefault() // evita que el navegador recargue la página
     setError('')
+    setCamposError({})
     setLoading(true)
     try {
       await login(email, password)
       navigate('/')
-    } catch {
-      setError('Correo o contraseña incorrectos')
+    } catch (err) {
+      // 401: siempre el mismo mensaje, sin decir si falló el correo o la contraseña.
+      if (err.response?.status === 401) {
+        setError('Correo o contraseña incorrectos')
+        return
+      }
+      const { general, campos } = erroresDeFormulario(err, 'Correo o contraseña incorrectos')
+      setError(general)
+      setCamposError(campos)
     } finally {
       setLoading(false)
     }
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center p-4">
-      <form onSubmit={handleSubmit} className="w-full max-w-sm rounded-2xl bg-white p-8 shadow-md">
-        <h1 className="mb-1 text-2xl font-bold text-emerald-700">SmartKash</h1>
-        <p className="mb-6 text-sm text-slate-500">Inicia sesión para ver tus finanzas</p>
+    <AuthLayout>
+      <AuthTitle title="Inicia sesión">Entra con el correo de tu cuenta.</AuthTitle>
 
-        <label className="mb-1 block text-sm font-medium">Correo</label>
-        <input
-          type="email"
-          required
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          className="mb-4 w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-emerald-500 focus:outline-none"
-        />
+      <form onSubmit={handleSubmit}>
+        <AuthField label="Correo" error={camposError.correo}>
+          {(field) => (
+            <input
+              {...field}
+              type="email"
+              required
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className={authInput}
+            />
+          )}
+        </AuthField>
 
-        <label className="mb-1 block text-sm font-medium">Contraseña</label>
-        <input
-          type="password"
-          required
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          className="mb-4 w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-emerald-500 focus:outline-none"
-        />
+        <AuthField label="Contraseña" error={camposError.contrasena}>
+          {(field) => (
+            <PasswordInput
+              {...field}
+              required
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          )}
+        </AuthField>
 
-        {error && <p className="mb-4 text-sm text-rose-600">{error}</p>}
+        <AuthError>{error}</AuthError>
 
-        <button
-          disabled={loading}
-          className="w-full rounded-lg bg-emerald-600 py-2 font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
-        >
+        <button disabled={loading} className={`${authButton} mt-2`}>
           {loading ? 'Ingresando…' : 'Ingresar'}
         </button>
       </form>
-    </div>
+
+      <p className="mt-8 text-base text-pizarra">
+        ¿No tienes cuenta?{' '}
+        <Link to="/registro" className={authLink}>
+          Crea una
+        </Link>
+      </p>
+    </AuthLayout>
   )
 }
