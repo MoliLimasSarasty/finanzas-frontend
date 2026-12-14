@@ -10,13 +10,9 @@ import { mensajeDeError } from '../api/client'
 import {
   cambiarLimite, copiarPresupuestos, crearPresupuesto, eliminarPresupuesto, getCategories, getPresupuestosDelMes,
 } from '../api/services'
-import { mesActual, mesAnterior } from '../utils/fechas'
+import { mesActual, mesAnterior, nombreDelMes } from '../utils/fechas'
 import { money } from '../utils/format'
 import { useCarga } from '../utils/useCarga'
-
-// "2026-10" -> "octubre de 2026"
-const monthLabel = (month) =>
-  new Date(`${month}-01T00:00:00`).toLocaleDateString('es-CO', { month: 'long', year: 'numeric' })
 
 // Aspecto de cada estado, en tonos suaves para que varias filas seguidas no cansen. El backend decide el estado según el porcentaje usado.
 const ESTADOS = {
@@ -122,12 +118,12 @@ export default function Budgets() {
     limpiarMensajes()
     try {
       const { creados, omitidos } = await copiarPresupuestos(origen, mes)
-      if (creados + omitidos === 0) setAviso(`No hay presupuestos en ${monthLabel(origen)} para copiar.`)
-      else if (creados === 0) setAviso(`No se copió nada: ya tenías todos los presupuestos de ${monthLabel(origen)}. Tus límites no cambiaron.`)
+      if (creados + omitidos === 0) setAviso(`No hay presupuestos en ${nombreDelMes(origen)} para copiar.`)
+      else if (creados === 0) setAviso(`No se copió nada: ya tenías todos los presupuestos de ${nombreDelMes(origen)}. Tus límites no cambiaron.`)
       else {
         const copiados = creados === 1 ? 'Se copió 1 presupuesto' : `Se copiaron ${creados} presupuestos`
         const respetados = omitidos === 1 ? ' 1 ya existía y conservó su límite.' : ` ${omitidos} ya existían y conservaron su límite.`
-        setAviso(`${copiados} de ${monthLabel(origen)}.${omitidos > 0 ? respetados : ''}`)
+        setAviso(`${copiados} de ${nombreDelMes(origen)}.${omitidos > 0 ? respetados : ''}`)
       }
       recargar()
     } catch (err) {
@@ -180,7 +176,7 @@ export default function Budgets() {
         <>
           <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
             <StatCard title="Presupuesto total" value={money(datos.totalPresupuestado)} />
-            <StatCard title={`Gastado en ${monthLabel(mes)}`} value={money(datos.totalGastado)} tone={superado ? 'red' : 'slate'} />
+            <StatCard title={`Gastado en ${nombreDelMes(mes)}`} value={money(datos.totalGastado)} tone={superado ? 'red' : 'slate'} />
             <StatCard
               title={superado ? 'Te pasaste por' : 'Disponible'}
               value={money(Math.abs(datos.totalPresupuestado - datos.totalGastado))}
@@ -196,7 +192,7 @@ export default function Budgets() {
 
           {presupuestos.length === 0 && (
             <p className="text-slate-500">
-              No tienes presupuestos en {monthLabel(mes)}. Crea uno o copia los del mes anterior.
+              No tienes presupuestos en {nombreDelMes(mes)}. Crea uno o copia los del mes anterior.
             </p>
           )}
 
@@ -220,7 +216,7 @@ export default function Budgets() {
           )}
 
           {presupuestos.length > 0 && visibles.length === 0 && (
-            <p className="text-slate-500">Ninguna categoría está en este estado en {monthLabel(mes)}.</p>
+            <p className="text-slate-500">Ninguna categoría está en este estado en {nombreDelMes(mes)}.</p>
           )}
 
           <ul className="space-y-3">
@@ -317,7 +313,7 @@ export default function Budgets() {
           onAceptar={handleDelete}
           onCancelar={() => setEliminando(null)}
         >
-          <p>¿Eliminar el presupuesto de <strong className="break-words text-slate-800">{eliminando.nombre}</strong> de {monthLabel(mes)}?</p>
+          <p>¿Eliminar el presupuesto de <strong className="break-words text-slate-800">{eliminando.nombre}</strong> de {nombreDelMes(mes)}?</p>
           <p>Los gastos de esa categoría no se borran.</p>
           <p>Esta acción no se puede deshacer.</p>
         </Confirmacion>
@@ -335,9 +331,9 @@ export default function Budgets() {
             <strong className="text-slate-800">
               {presupuestos.length === 1 ? '1 presupuesto' : `${presupuestos.length} presupuestos`}
             </strong>{' '}
-            en {monthLabel(mes)}.
+            en {nombreDelMes(mes)}.
           </p>
-          <p>Solo se añadirán los de {monthLabel(mesAnterior(mes))} que te falten.</p>
+          <p>Solo se añadirán los de {nombreDelMes(mesAnterior(mes))} que te falten.</p>
           <p className="rounded-lg bg-emerald-50 p-3 text-emerald-800">Los que ya tienes no cambiarán.</p>
         </Confirmacion>
       )}

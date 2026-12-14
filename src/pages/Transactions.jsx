@@ -7,6 +7,7 @@ import GastosPorProducto from '../components/GastosPorProducto'
 import IngresoForm from '../components/IngresoForm'
 import Ingresos from '../components/Ingresos'
 import Modal from '../components/Modal'
+import Selector from '../components/Selector'
 import { mensajeDeError } from '../api/client'
 import { crearGasto, crearIngreso, editarMovimiento, eliminarMovimiento, getCategories } from '../api/services'
 import { mesActual } from '../utils/fechas'
@@ -25,24 +26,6 @@ const VISTAS_DE_GASTOS = [
 
 // Formas de cargar facturas electrónicas que aún no existen: se muestran desactivadas.
 const CARGAS_DE_FACTURAS = ['Conectar correo electrónico', 'Cargar factura (ZIP)']
-
-// Grupo de botones para elegir una opción.
-function Selector({ opciones, valor, onChange }) {
-  return (
-    <div className="inline-flex rounded-lg bg-slate-200 p-1 text-sm">
-      {opciones.map((o) => (
-        <button
-          key={o.valor}
-          onClick={() => onChange(o.valor)}
-          aria-pressed={valor === o.valor}
-          className="rounded-md px-4 py-1.5 font-medium text-slate-600 aria-pressed:bg-white aria-pressed:text-slate-900 aria-pressed:shadow-sm"
-        >
-          {o.texto}
-        </button>
-      ))}
-    </div>
-  )
-}
 
 export default function Transactions() {
   const [mes, setMes] = useState(mesActual())
