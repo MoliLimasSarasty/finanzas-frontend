@@ -1,13 +1,14 @@
 import client from './client'
+import { rangoDelMes } from '../utils/fechas'
 import { mockSummary, mockTransactions, mockDebts, mockCategories, mockBudgets } from '../data/mock'
 
 // Datos de prueba por módulo: true usa el mock, false llama al backend.
 // Cada módulo se pasa a false cuando su pantalla se conecta a la API.
+// Movimientos no tiene datos de prueba: siempre necesita el backend.
 // Deudas (y el simulador, que las usa) no existen en el backend: siguen con mock.
 const MOCK = {
   auth: false,
   categorias: false,
-  movimientos: true,
   presupuestos: true,
   dashboard: true,
   deudas: true,
@@ -19,7 +20,6 @@ const VERSION_POLITICA = '1.0'
 const fake = (data) => new Promise((resolve) => setTimeout(() => resolve(data), 300))
 
 // "Base de datos" en memoria para el modo de prueba (se reinicia al recargar la página).
-let transactions = [...mockTransactions]
 let debts = [...mockDebts]
 let categories = [...mockCategories]
 let budgets = [...mockBudgets]
@@ -71,39 +71,88 @@ export async function getSummary() {
 
 // ---------- Movimientos (ingresos y gastos) ----------
 
-export async function getTransactions() {
-  if (MOCK.movimientos) return fake(transactions)
-  const { data } = await client.get('/transactions')
+// Cada movimiento es { id, tipo, importe, fecha, categoriaId, descripcion, comercio, lineas, estado, version, ... }.
+// En un ingreso la categoría va en categoriaId; en un gasto, en cada línea.
+
+const TAMANO_MAXIMO = 100 // el mayor tamaño de página que admite el backend
+
+// Pide todas las páginas. Los anulados se descartan porque no cuentan en los totales del backend.
+async function buscarMovimientos(filtros) {
+  const movimientos = []
+  let pagina = 0
+  let totalPaginas
+  do {
+    const { data } = await client.get('/movimientos', { params: { ...filtros, pagina, tamano: TAMANO_MAXIMO } })
+    movimientos.push(...data.contenido)
+    totalPaginas = data.totalPaginas
+    pagina += 1
+  } while (pagina < totalPaginas)
+  return movimientos.filter((m) => m.estado !== 'ANULADO')
+}
+
+// mes va siempre como AAAA-MM.
+export const getIngresos = (mes) => buscarMovimientos({ tipo: 'INGRESO', ...rangoDelMes(mes) })
+
+export const getGastosDeComercio = (comercioId, mes) =>
+  buscarMovimientos({ tipo: 'GASTO', comercioId, ...rangoDelMes(mes) })
+
+// Productos (líneas de gasto) del mes, del más reciente al más antiguo: el backend ya ordena así los
+// gastos. A cada producto se le añaden la fecha y el comercio de su gasto.
+export async function getProductosDelMes(mes) {
+  const gastos = await buscarMovimientos({ tipo: 'GASTO', ...rangoDelMes(mes) })
+  return gastos.flatMap((g) => g.lineas.map((l) => ({ ...l, fecha: g.fecha, comercio: g.comercio })))
+}
+
+export async function crearIngreso({ importe, fecha, categoriaId, descripcion }) {
+  const { data } = await client.post('/movimientos', { tipo: 'INGRESO', importe, fecha, categoriaId, descripcion })
   return data
 }
 
-export async function createTransaction(transaction) {
-  if (MOCK.movimientos) {
-    const created = { ...transaction, id: Date.now() }
-    transactions = [...transactions, created]
-    return fake(created)
-  }
-  const { data } = await client.post('/transactions', transaction)
+// El importe no se envía: el backend suma las líneas. Si el comercio es nuevo, se crea con la
+// categoría de la primera línea; si ya existe, el backend ignora categoriaComercioId.
+export async function crearGasto({ fecha, comercio, lineas }) {
+  const gasto = { tipo: 'GASTO', fecha, comercio, categoriaComercioId: lineas[0].categoriaId, lineas }
+  const { data } = await client.post('/movimientos', gasto)
   return data
 }
 
-export async function updateTransaction(id, transaction) {
-  if (MOCK.movimientos) {
-    const updated = { ...transaction, id }
-    transactions = transactions.map((t) => (t.id === id ? updated : t))
-    return fake(updated)
-  }
-  const { data } = await client.put(`/transactions/${id}`, transaction)
+// Solo cambian los campos enviados. Si se envían líneas, reemplazan a todas las anteriores.
+// version es la que se leyó al listar: si otra edición la cambió, el backend responde 409.
+export async function editarMovimiento(id, cambios) {
+  const { data } = await client.patch(`/movimientos/${id}`, cambios)
   return data
 }
 
-export async function deleteTransaction(id) {
-  if (MOCK.movimientos) {
-    transactions = transactions.filter((t) => t.id !== id)
-    return fake(null)
-  }
-  await client.delete(`/transactions/${id}`)
+export async function eliminarMovimiento(id) {
+  await client.delete(`/movimientos/${id}`)
 }
+
+// Comercios del usuario, para sugerirlos al escribir: { id, nombre, categoriaId, version }.
+export async function getComercios() {
+  const { data } = await client.get('/comercios')
+  return data
+}
+
+// Comercios con compras en el mes, de mayor a menor gasto. El backend devuelve también los que no tienen.
+export async function getComerciosDelMes(mes) {
+  const { data } = await client.get('/comercios', { params: { mes } })
+  return data.filter((c) => c.numeroMovimientos > 0).sort((a, b) => b.totalMes - a.totalMes)
+}
+
+// Gasto del mes por categoría, de mayor a menor. participacion es un porcentaje de 0 a 100.
+export async function getDistribucion(mes) {
+  const { data } = await client.get('/dashboard/distribucion', { params: { mes } })
+  return data
+}
+
+// Productos del mes de una categoría: { total, lineas: [{ movimientoId, fecha, comercio, descripcion, valorTotal }] }.
+export async function getDetalleDeCategoria(categoriaId, mes) {
+  const { data } = await client.get(`/dashboard/categorias/${categoriaId}/detalle`, { params: { mes } })
+  return data
+}
+
+// Movimientos de prueba: solo los usa Presupuestos, hasta que se conecte al backend.
+export const getTransactions = () => fake(mockTransactions)
 
 // ---------- Categorías ----------
 
