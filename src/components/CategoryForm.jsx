@@ -2,9 +2,13 @@ import { useState } from 'react'
 import Field from './Field'
 import FormButtons from './FormButtons'
 import { inputClass } from './styles'
+import { erroresDeFormulario } from '../api/client'
+import { COLORES, ICONOS } from '../utils/categorias'
+
+const LARGO_MAXIMO_DEL_NOMBRE = 50 // el mismo límite del backend
 
 // Formulario para crear o editar una categoría.
-// "initial" siempre trae el tipo; si además trae id, es una edición.
+// "initial" siempre trae tipo, nombre, color e icono; si además trae id, es una edición.
 // "existing" es la lista de categorías actuales, para evitar nombres repetidos.
 export default function CategoryForm({ initial, existing, onSubmit, onCancel }) {
   const isEdit = Boolean(initial.id)
@@ -14,13 +18,13 @@ export default function CategoryForm({ initial, existing, onSubmit, onCancel }) 
 
   const validate = () => {
     const errs = {}
-    const name = form.name.trim()
+    const nombre = form.nombre.trim()
     const duplicated = existing.some(
-      (c) => c.id !== initial.id && c.type === form.type && c.name.toLowerCase() === name.toLowerCase(),
+      (c) => c.id !== initial.id && c.tipo === form.tipo && c.nombre.toLowerCase() === nombre.toLowerCase(),
     )
-    if (!name) errs.name = 'Escribe un nombre'
-    else if (name.length > 30) errs.name = 'Máximo 30 caracteres'
-    else if (duplicated) errs.name = 'Ya existe una categoría con ese nombre'
+    if (!nombre) errs.nombre = 'Escribe un nombre'
+    else if (nombre.length > LARGO_MAXIMO_DEL_NOMBRE) errs.nombre = `Máximo ${LARGO_MAXIMO_DEL_NOMBRE} caracteres`
+    else if (duplicated) errs.nombre = 'Ya existe una categoría con ese nombre'
     return errs
   }
 
@@ -32,20 +36,21 @@ export default function CategoryForm({ initial, existing, onSubmit, onCancel }) 
 
     setSaving(true)
     try {
-      await onSubmit({ ...form, name: form.name.trim() })
-    } catch {
-      setErrors({ general: 'No se pudo guardar. Intenta de nuevo.' })
+      await onSubmit({ ...form, nombre: form.nombre.trim() })
+    } catch (err) {
+      const { general, campos } = erroresDeFormulario(err, 'No se pudo guardar. Intenta de nuevo.')
+      setErrors({ ...campos, general })
     } finally {
       setSaving(false)
     }
   }
 
-  const typeButton = (type, label, activeClass) => (
+  const typeButton = (tipo, label, activeClass) => (
     <button
       type="button"
       disabled={isEdit}
-      onClick={() => setForm({ ...form, type })}
-      className={`flex-1 rounded-lg py-2 font-medium disabled:cursor-not-allowed ${form.type === type ? activeClass : 'bg-slate-100 text-slate-600'}`}
+      onClick={() => setForm({ ...form, tipo })}
+      className={`flex-1 rounded-lg py-2 font-medium disabled:cursor-not-allowed ${form.tipo === tipo ? activeClass : 'bg-slate-100 text-slate-600'}`}
     >
       {label}
     </button>
@@ -54,25 +59,64 @@ export default function CategoryForm({ initial, existing, onSubmit, onCancel }) 
   return (
     <form onSubmit={handleSubmit} noValidate>
       <div className="mb-1 flex gap-2">
-        {typeButton('EXPENSE', 'Gasto', 'bg-rose-600 text-white')}
-        {typeButton('INCOME', 'Ingreso', 'bg-emerald-600 text-white')}
+        {typeButton('GASTO', 'Gasto', 'bg-rose-600 text-white')}
+        {typeButton('INGRESO', 'Ingreso', 'bg-emerald-600 text-white')}
       </div>
       <p className="mb-4 text-xs text-slate-500">
         {isEdit ? 'El tipo no se puede cambiar después de crear la categoría.' : 'Elige si es una categoría de gastos o de ingresos.'}
       </p>
 
-      <Field label="Nombre" error={errors.name}>
+      <Field label="Nombre" error={errors.nombre}>
         <input
-          value={form.name}
-          onChange={(e) => setForm({ ...form, name: e.target.value })}
-          maxLength={30}
+          value={form.nombre}
+          onChange={(e) => setForm({ ...form, nombre: e.target.value })}
+          maxLength={LARGO_MAXIMO_DEL_NOMBRE}
           autoFocus
           className={inputClass}
-          placeholder="Ej: Mascotas"
+          placeholder="Ej: Restaurantes"
         />
       </Field>
 
-      {errors.general && <p className="mb-4 text-sm text-rose-600">{errors.general}</p>}
+      <fieldset className="mb-4">
+        <legend className="mb-1 text-sm font-medium">Color</legend>
+        <div className="flex flex-wrap gap-2">
+          {COLORES.map(({ valor, etiqueta }) => (
+            <button
+              key={valor}
+              type="button"
+              aria-label={etiqueta}
+              title={etiqueta}
+              aria-pressed={form.color?.toUpperCase() === valor}
+              onClick={() => setForm({ ...form, color: valor })}
+              className="size-8 rounded-full ring-slate-700 ring-offset-2 aria-pressed:ring-2"
+              style={{ backgroundColor: valor }}
+            />
+          ))}
+        </div>
+        {errors.color && <p className="mt-1 text-sm text-rose-600">{errors.color}</p>}
+      </fieldset>
+
+      <fieldset className="mb-4">
+        <legend className="mb-1 text-sm font-medium">Icono</legend>
+        <div className="flex flex-wrap gap-2">
+          {Object.entries(ICONOS).map(([codigo, { Icono, etiqueta }]) => (
+            <button
+              key={codigo}
+              type="button"
+              aria-label={etiqueta}
+              title={etiqueta}
+              aria-pressed={form.icono === codigo}
+              onClick={() => setForm({ ...form, icono: codigo })}
+              className="flex size-9 items-center justify-center rounded-lg bg-slate-100 text-slate-600 ring-slate-700 hover:bg-slate-200 aria-pressed:bg-white aria-pressed:text-slate-900 aria-pressed:ring-2"
+            >
+              <Icono size={18} aria-hidden="true" />
+            </button>
+          ))}
+        </div>
+        {errors.icono && <p className="mt-1 text-sm text-rose-600">{errors.icono}</p>}
+      </fieldset>
+
+      {errors.general && <p role="alert" className="mb-4 text-sm text-rose-600">{errors.general}</p>}
 
       <FormButtons saving={saving} onCancel={onCancel} />
     </form>

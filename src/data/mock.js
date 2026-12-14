@@ -22,19 +22,21 @@ export const mockSummary = {
   ],
 }
 
+// Las mismas categorías por defecto que crea el backend.
 export const mockCategories = [
-  { id: 1, name: 'Salario', type: 'INCOME' },
-  { id: 2, name: 'Freelance', type: 'INCOME' },
-  { id: 3, name: 'Inversiones', type: 'INCOME' },
-  { id: 4, name: 'Otros ingresos', type: 'INCOME' },
-  { id: 5, name: 'Vivienda', type: 'EXPENSE' },
-  { id: 6, name: 'Alimentación', type: 'EXPENSE' },
-  { id: 7, name: 'Transporte', type: 'EXPENSE' },
-  { id: 8, name: 'Servicios', type: 'EXPENSE' },
-  { id: 9, name: 'Salud', type: 'EXPENSE' },
-  { id: 10, name: 'Educación', type: 'EXPENSE' },
-  { id: 11, name: 'Ocio', type: 'EXPENSE' },
-  { id: 12, name: 'Otros', type: 'EXPENSE' },
+  { id: 1, tipo: 'INGRESO', nombre: 'Salario', color: '#2E7D32', icono: 'briefcase', version: 0 },
+  { id: 2, tipo: 'INGRESO', nombre: 'Inversiones', color: '#1565C0', icono: 'trending-up', version: 0 },
+  { id: 3, tipo: 'INGRESO', nombre: 'Otros Ingresos', color: '#00897B', icono: 'plus-circle', version: 0 },
+  { id: 4, tipo: 'GASTO', nombre: 'Seguros', color: '#5E35B1', icono: 'shield', version: 0 },
+  { id: 5, tipo: 'GASTO', nombre: 'Tecnología', color: '#3949AB', icono: 'laptop', version: 0 },
+  { id: 6, tipo: 'GASTO', nombre: 'Mercado', color: '#43A047', icono: 'shopping-cart', version: 0 },
+  { id: 7, tipo: 'GASTO', nombre: 'Aseo', color: '#00ACC1', icono: 'spray-can', version: 0 },
+  { id: 8, tipo: 'GASTO', nombre: 'Ropa', color: '#D81B60', icono: 'shirt', version: 0 },
+  { id: 9, tipo: 'GASTO', nombre: 'Cafetería', color: '#6D4C41', icono: 'coffee', version: 0 },
+  { id: 10, tipo: 'GASTO', nombre: 'Servicios', color: '#FB8C00', icono: 'receipt', version: 0 },
+  { id: 11, tipo: 'GASTO', nombre: 'Mascotas', color: '#FDD835', icono: 'dog', version: 0 },
+  { id: 12, tipo: 'GASTO', nombre: 'Transporte', color: '#F4511E', icono: 'bus', version: 0 },
+  { id: 13, tipo: 'GASTO', nombre: 'Educación', color: '#8E24AA', icono: 'graduation-cap', version: 0 },
 ]
 
 export const mockTransactions = [

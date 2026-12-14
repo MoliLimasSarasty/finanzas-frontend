@@ -6,7 +6,7 @@ import { mockSummary, mockTransactions, mockDebts, mockCategories, mockBudgets }
 // Deudas (y el simulador, que las usa) no existen en el backend: siguen con mock.
 const MOCK = {
   auth: false,
-  categorias: true,
+  categorias: false,
   movimientos: true,
   presupuestos: true,
   dashboard: true,
@@ -107,50 +107,44 @@ export async function deleteTransaction(id) {
 
 // ---------- Categorías ----------
 
+// Cada categoría es { id, tipo, nombre, color, icono, version }. tipo es INGRESO o GASTO.
+// La primera consulta de un usuario crea sus categorías por defecto en el backend.
 export async function getCategories() {
   if (MOCK.categorias) return fake(categories)
-  const { data } = await client.get('/categories')
+  const { data } = await client.get('/categorias')
   return data
 }
 
-export async function createCategory(category) {
+// El backend rechaza campos desconocidos: se envían solo los del contrato.
+export async function createCategory({ tipo, nombre, color, icono }) {
   if (MOCK.categorias) {
-    const created = { ...category, id: Date.now() }
+    const created = { id: Date.now(), tipo, nombre, color, icono, version: 0 }
     categories = [...categories, created]
     return fake(created)
   }
-  const { data } = await client.post('/categories', category)
+  const { data } = await client.post('/categorias', { tipo, nombre, color, icono })
   return data
 }
 
-export async function updateCategory(id, category) {
+// version es la que se leyó al listar: si otra edición la cambió, el backend responde 409.
+export async function updateCategory(id, { nombre, color, icono, version }) {
   if (MOCK.categorias) {
     const old = categories.find((c) => c.id === id)
-    const updated = { ...category, id }
+    const updated = { ...old, nombre, color, icono, version: version + 1 }
     categories = categories.map((c) => (c.id === id ? updated : c))
-    // Si cambió el nombre, los movimientos de esa categoría también se actualizan.
-    transactions = transactions.map((t) =>
-      t.type === old.type && t.category === old.name ? { ...t, category: updated.name } : t,
-    )
-    // Y el presupuesto de esa categoría (solo existen para gastos).
-    if (old.type === 'EXPENSE') {
-      budgets = budgets.map((b) => (b.category === old.name ? { ...b, category: updated.name } : b))
-    }
     return fake(updated)
   }
-  const { data } = await client.put(`/categories/${id}`, category)
+  const { data } = await client.patch(`/categorias/${id}`, { nombre, color, icono, version })
   return data
 }
 
+// Responde 409 si la categoría está en uso.
 export async function deleteCategory(id) {
   if (MOCK.categorias) {
-    const old = categories.find((c) => c.id === id)
     categories = categories.filter((c) => c.id !== id)
-    // Si la categoría tenía presupuesto, también se elimina.
-    if (old?.type === 'EXPENSE') budgets = budgets.filter((b) => b.category !== old.name)
     return fake(null)
   }
-  await client.delete(`/categories/${id}`)
+  await client.delete(`/categorias/${id}`)
 }
 
 // ---------- Deudas ----------

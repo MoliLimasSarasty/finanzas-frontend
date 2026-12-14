@@ -1,56 +1,64 @@
 import { useEffect, useState } from 'react'
 import Modal from '../components/Modal'
 import CategoryForm from '../components/CategoryForm'
-import { createCategory, deleteCategory, getCategories, getTransactions, updateCategory } from '../api/services'
+import CategoryIcon from '../components/CategoryIcon'
+import { mensajeDeError } from '../api/client'
+import { createCategory, deleteCategory, getCategories, updateCategory } from '../api/services'
+import { COLORES, ICONO_POR_DEFECTO } from '../utils/categorias'
 
 const SECTIONS = [
-  { type: 'EXPENSE', title: 'Categorías de gastos', dot: 'bg-rose-500' },
-  { type: 'INCOME', title: 'Categorías de ingresos', dot: 'bg-emerald-500' },
+  { tipo: 'GASTO', title: 'Categorías de gastos', dot: 'bg-rose-500' },
+  { tipo: 'INGRESO', title: 'Categorías de ingresos', dot: 'bg-emerald-500' },
 ]
 
 export default function Categories() {
   const [categories, setCategories] = useState([])
-  const [usage, setUsage] = useState({}) // cuántos movimientos usa cada categoría
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
   // null = formulario cerrado; un objeto = la categoría que se está creando o editando
   const [editing, setEditing] = useState(null)
 
-  // Promise.all pide las dos cosas al mismo tiempo y espera a que ambas lleguen.
   const load = () =>
-    Promise.all([getCategories(), getTransactions()]).then(([cats, transactions]) => {
-      setCategories([...cats].sort((a, b) => a.name.localeCompare(b.name, 'es')))
-
-      const counts = {}
-      for (const t of transactions) {
-        const key = `${t.type}:${t.category}`
-        counts[key] = (counts[key] ?? 0) + 1
-      }
-      setUsage(counts)
-    })
+    getCategories()
+      .then((cats) => {
+        setCategories([...cats].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')))
+        setError('')
+      })
+      .catch((err) => setError(mensajeDeError(err, 'No se pudieron cargar las categorías.')))
+      .finally(() => setLoading(false))
 
   useEffect(() => {
     load()
   }, [])
 
-  const usageOf = (category) => usage[`${category.type}:${category.name}`] ?? 0
+  // 404 o 409: la lista quedó desactualizada (otra sesión cambió o borró algo), así que se recarga.
+  const recargarSiCambio = (err) => {
+    if ([404, 409].includes(err.response?.status)) return load()
+  }
 
+  // Si falla, el error vuelve al formulario, que lo muestra sin cerrarse.
   const handleSave = async (data) => {
-    if (editing.id) await updateCategory(editing.id, data)
-    else await createCategory(data)
+    try {
+      if (editing.id) await updateCategory(editing.id, data)
+      else await createCategory(data)
+    } catch (err) {
+      recargarSiCambio(err)
+      throw err
+    }
     setEditing(null)
     load()
   }
 
+  // El backend decide si se puede eliminar: responde 409 si la categoría está en uso.
   const handleDelete = async (category) => {
-    const count = usageOf(category)
-    if (count > 0) {
-      window.alert(
-        `No puedes eliminar "${category.name}" porque tiene ${count} movimiento(s). Cámbialos a otra categoría primero.`,
-      )
-      return
+    if (!window.confirm(`¿Eliminar la categoría "${category.nombre}"?`)) return
+    try {
+      await deleteCategory(category.id)
+      load()
+    } catch (err) {
+      await recargarSiCambio(err)
+      setError(mensajeDeError(err, 'No se pudo eliminar la categoría.'))
     }
-    if (!window.confirm(`¿Eliminar la categoría "${category.name}"?`)) return
-    await deleteCategory(category.id)
-    load()
   }
 
   return (
@@ -58,34 +66,36 @@ export default function Categories() {
       <h2 className="mb-1 text-2xl font-bold">Categorías</h2>
       <p className="mb-6 text-slate-500">Organiza tus ingresos y gastos con las categorías que tengan sentido para ti.</p>
 
+      {error && <p role="alert" className="mb-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
+
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {SECTIONS.map((section) => {
-          const list = categories.filter((c) => c.type === section.type)
+          const list = categories.filter((c) => c.tipo === section.tipo)
           return (
-            <section key={section.type} className="rounded-xl bg-white p-5 shadow-sm">
+            <section key={section.tipo} className="rounded-xl bg-white p-5 shadow-sm">
               <div className="mb-4 flex items-center justify-between gap-2">
                 <h3 className="flex items-center gap-2 font-semibold">
                   <span className={`h-2.5 w-2.5 rounded-full ${section.dot}`} />
                   {section.title}
                 </h3>
                 <button
-                  onClick={() => setEditing({ name: '', type: section.type })}
+                  onClick={() => setEditing({ tipo: section.tipo, nombre: '', color: COLORES[0].valor, icono: ICONO_POR_DEFECTO })}
                   className="rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-emerald-700"
                 >
                   + Agregar
                 </button>
               </div>
 
-              {list.length === 0 && <p className="text-sm text-slate-500">No hay categorías todavía.</p>}
+              {list.length === 0 && !error && (
+                <p className="text-sm text-slate-500">{loading ? 'Cargando…' : 'No hay categorías todavía.'}</p>
+              )}
 
               <ul className="divide-y divide-slate-100">
                 {list.map((c) => (
                   <li key={c.id} className="flex items-center justify-between gap-2 py-2.5">
-                    <div>
-                      <p className="font-medium">{c.name}</p>
-                      <p className="text-xs text-slate-500">
-                        {usageOf(c) === 1 ? '1 movimiento' : `${usageOf(c)} movimientos`}
-                      </p>
+                    <div className="flex min-w-0 items-center gap-3">
+                      <CategoryIcon icono={c.icono} color={c.color} />
+                      <p className="min-w-0 font-medium break-words">{c.nombre}</p>
                     </div>
                     <div className="flex shrink-0 gap-3 text-sm">
                       <button onClick={() => setEditing(c)} className="text-emerald-700 hover:underline">Editar</button>
