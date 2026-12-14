@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import Confirmacion from '../components/Confirmacion'
 import GastoForm from '../components/GastoForm'
 import GastosPorCategoria from '../components/GastosPorCategoria'
 import GastosPorComercio from '../components/GastosPorComercio'
@@ -51,6 +52,7 @@ export default function Transactions() {
   const [error, setError] = useState('')
   // null = formulario cerrado; {} = movimiento nuevo; { movimiento } = edición
   const [formulario, setFormulario] = useState(null)
+  const [eliminando, setEliminando] = useState(null) // movimiento pendiente de confirmar
   const { datos: categorias, error: errorDeCategorias } = useCarga(getCategories, 0)
 
   const esIngreso = tipo === 'INGRESO'
@@ -79,10 +81,10 @@ export default function Transactions() {
     recargar()
   }
 
-  const handleDelete = async (m) => {
-    if (!window.confirm(`¿Eliminar "${m.descripcion}" del ${m.fecha}?`)) return
+  const handleDelete = async () => {
+    setEliminando(null)
     try {
-      await eliminarMovimiento(m.id)
+      await eliminarMovimiento(eliminando.id)
       setError('')
       recargar()
     } catch (err) {
@@ -91,7 +93,7 @@ export default function Transactions() {
     }
   }
 
-  const acciones = { nombreDeCategoria, onEditar: (m) => setFormulario({ movimiento: m }), onEliminar: handleDelete }
+  const acciones = { nombreDeCategoria, onEditar: (m) => setFormulario({ movimiento: m }), onEliminar: setEliminando }
   const Formulario = esIngreso ? IngresoForm : GastoForm
   const textoDelTipo = esIngreso ? 'ingreso' : 'gasto'
 
@@ -150,6 +152,19 @@ export default function Transactions() {
             <GastosPorProducto key={mes} mes={mes} recarga={recarga} nombreDeCategoria={nombreDeCategoria} />
           )}
         </>
+      )}
+
+      {eliminando && (
+        <Confirmacion
+          titulo={`Eliminar ${textoDelTipo}`}
+          textoAceptar="Eliminar"
+          peligro
+          onAceptar={handleDelete}
+          onCancelar={() => setEliminando(null)}
+        >
+          <p>¿Eliminar <strong className="break-words text-slate-800">{eliminando.descripcion}</strong> del {eliminando.fecha}?</p>
+          <p>Esta acción no se puede deshacer.</p>
+        </Confirmacion>
       )}
 
       {formulario && (
