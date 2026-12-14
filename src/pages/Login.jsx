@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
-import { useAuth } from '../context/AuthContext'
+import { useAuth } from '../context/useAuth'
 import { erroresDeFormulario } from '../api/client'
 import AuthLayout, { AuthError, AuthField, AuthTitle, PasswordInput, authButton, authInput, authLink } from '../components/AuthLayout'
 

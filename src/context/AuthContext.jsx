@@ -1,8 +1,6 @@
-import { createContext, useContext, useState } from 'react'
+import { useState } from 'react'
 import { login as loginRequest } from '../api/services'
-
-// El "contexto" permite que cualquier componente sepa si hay sesión iniciada.
-const AuthContext = createContext(null)
+import { AuthContext } from './authContexto'
 
 // Borra la sesión guardada en el navegador.
 function borrarSesion() {
@@ -64,5 +62,3 @@ export function AuthProvider({ children }) {
     </AuthContext.Provider>
   )
 }
-
-export const useAuth = () => useContext(AuthContext)
