@@ -28,6 +28,9 @@ export default function TransactionForm({ initial, onSubmit, onCancel }) {
   // Al cambiar de tipo, la categoría anterior ya no aplica.
   const changeType = (type) => setForm({ ...form, type, category: '' })
 
+  // Las categorías ya usan los tipos del backend; los movimientos siguen con datos de prueba.
+  const tipoDeCategoria = form.type === 'INCOME' ? 'INGRESO' : 'GASTO'
+
   const validate = () => {
     const errs = {}
     if (!form.description.trim()) errs.description = 'Escribe una descripción'
@@ -82,9 +85,9 @@ export default function TransactionForm({ initial, onSubmit, onCancel }) {
         <select name="category" value={form.category} onChange={change} className={inputClass}>
           <option value="">Selecciona…</option>
           {categories
-            .filter((c) => c.type === form.type)
+            .filter((c) => c.tipo === tipoDeCategoria)
             .map((c) => (
-              <option key={c.id} value={c.name}>{c.name}</option>
+              <option key={c.id} value={c.nombre}>{c.nombre}</option>
             ))}
         </select>
       </Field>

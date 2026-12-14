@@ -63,8 +63,8 @@ export default function Budgets() {
   const unbudgeted = Object.entries(spentByCategory).filter(([name]) => !budgeted.has(name))
 
   const available = categories
-    .filter((c) => c.type === 'EXPENSE' && !budgeted.has(c.name))
-    .map((c) => c.name)
+    .filter((c) => c.tipo === 'GASTO' && !budgeted.has(c.nombre))
+    .map((c) => c.nombre)
     .sort((a, b) => a.localeCompare(b, 'es'))
 
   const handleSave = async (data) => {
