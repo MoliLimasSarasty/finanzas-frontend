@@ -1,92 +1,165 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import GastoForm from '../components/GastoForm'
+import GastosPorCategoria from '../components/GastosPorCategoria'
+import GastosPorComercio from '../components/GastosPorComercio'
+import GastosPorProducto from '../components/GastosPorProducto'
+import IngresoForm from '../components/IngresoForm'
+import Ingresos from '../components/Ingresos'
 import Modal from '../components/Modal'
-import TransactionForm from '../components/TransactionForm'
-import { createTransaction, deleteTransaction, getTransactions, updateTransaction } from '../api/services'
-import { money } from '../utils/format'
+import { mensajeDeError } from '../api/client'
+import { crearGasto, crearIngreso, editarMovimiento, eliminarMovimiento, getCategories } from '../api/services'
+import { mesActual } from '../utils/fechas'
+import { useCarga } from '../utils/useCarga'
+
+const PESTANAS = [
+  { valor: 'INGRESO', texto: 'Ingresos' },
+  { valor: 'GASTO', texto: 'Gastos' },
+]
+
+const VISTAS_DE_GASTOS = [
+  { valor: 'comercio', texto: 'Por comercio' },
+  { valor: 'categoria', texto: 'Por categoría' },
+  { valor: 'producto', texto: 'Por producto' },
+]
+
+// Formas de cargar facturas electrónicas que aún no existen: se muestran desactivadas.
+const CARGAS_DE_FACTURAS = ['Conectar correo electrónico', 'Cargar factura (ZIP)']
+
+// Grupo de botones para elegir una opción.
+function Selector({ opciones, valor, onChange }) {
+  return (
+    <div className="inline-flex rounded-lg bg-slate-200 p-1 text-sm">
+      {opciones.map((o) => (
+        <button
+          key={o.valor}
+          onClick={() => onChange(o.valor)}
+          aria-pressed={valor === o.valor}
+          className="rounded-md px-4 py-1.5 font-medium text-slate-600 aria-pressed:bg-white aria-pressed:text-slate-900 aria-pressed:shadow-sm"
+        >
+          {o.texto}
+        </button>
+      ))}
+    </div>
+  )
+}
 
 export default function Transactions() {
-  const [items, setItems] = useState([])
-  const [formOpen, setFormOpen] = useState(false)
-  const [editing, setEditing] = useState(null) // movimiento que se está editando (null = nuevo)
+  const [mes, setMes] = useState(mesActual())
+  const [tipo, setTipo] = useState('INGRESO')
+  const [vista, setVista] = useState('comercio')
+  const [recarga, setRecarga] = useState(0) // al aumentar, las listas se vuelven a pedir
+  const [error, setError] = useState('')
+  // null = formulario cerrado; {} = movimiento nuevo; { movimiento } = edición
+  const [formulario, setFormulario] = useState(null)
+  const { datos: categorias, error: errorDeCategorias } = useCarga(getCategories, 0)
 
-  // Carga la lista, ordenada de la más reciente a la más antigua.
-  const load = () =>
-    getTransactions().then((data) => setItems([...data].sort((a, b) => b.date.localeCompare(a.date))))
+  const esIngreso = tipo === 'INGRESO'
+  const movimiento = formulario?.movimiento
+  const recargar = () => setRecarga((n) => n + 1)
+  const nombreDeCategoria = (id) => categorias?.find((c) => c.id === id)?.nombre ?? ''
 
-  useEffect(() => {
-    load()
-  }, [])
-
-  const openNew = () => {
-    setEditing(null)
-    setFormOpen(true)
+  // 404 o 409: otra sesión cambió o borró el movimiento, así que se recarga la lista.
+  const recargarSiCambio = (err) => {
+    if ([404, 409].includes(err.response?.status)) recargar()
   }
 
-  const openEdit = (transaction) => {
-    setEditing(transaction)
-    setFormOpen(true)
+  // Si falla, el error vuelve al formulario, que lo muestra sin cerrarse.
+  const handleSave = async (datos) => {
+    try {
+      if (movimiento) await editarMovimiento(movimiento.id, { ...datos, version: movimiento.version })
+      else if (esIngreso) await crearIngreso(datos)
+      else await crearGasto(datos)
+    } catch (err) {
+      recargarSiCambio(err)
+      throw err
+    }
+    setFormulario(null)
+    setError('')
+    setMes(datos.fecha.slice(0, 7)) // muestra el mes en el que quedó el movimiento
+    recargar()
   }
 
-  const handleSave = async (data) => {
-    if (editing) await updateTransaction(editing.id, data)
-    else await createTransaction(data)
-    setFormOpen(false)
-    load()
+  const handleDelete = async (m) => {
+    if (!window.confirm(`¿Eliminar "${m.descripcion}" del ${m.fecha}?`)) return
+    try {
+      await eliminarMovimiento(m.id)
+      setError('')
+      recargar()
+    } catch (err) {
+      recargarSiCambio(err)
+      setError(mensajeDeError(err, 'No se pudo eliminar el movimiento.'))
+    }
   }
 
-  const handleDelete = async (transaction) => {
-    if (!window.confirm(`¿Eliminar "${transaction.description}"?`)) return
-    await deleteTransaction(transaction.id)
-    load()
-  }
+  const acciones = { nombreDeCategoria, onEditar: (m) => setFormulario({ movimiento: m }), onEliminar: handleDelete }
+  const Formulario = esIngreso ? IngresoForm : GastoForm
+  const textoDelTipo = esIngreso ? 'ingreso' : 'gasto'
 
   return (
     <div>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-2xl font-bold">Ingresos y gastos</h2>
-        <button onClick={openNew} className="rounded-lg bg-emerald-600 px-4 py-2 font-semibold text-white hover:bg-emerald-700">
-          + Nuevo movimiento
-        </button>
+        <input
+          type="month"
+          value={mes}
+          max={mesActual()}
+          onChange={(e) => e.target.value && setMes(e.target.value)}
+          aria-label="Mes"
+          className="rounded-lg border border-slate-300 px-3 py-2 focus:border-emerald-500 focus:outline-none"
+        />
       </div>
 
-      <div className="overflow-x-auto rounded-xl bg-white shadow-sm">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-slate-100 text-slate-600">
-            <tr>
-              <th className="p-3">Fecha</th>
-              <th className="p-3">Descripción</th>
-              <th className="p-3">Categoría</th>
-              <th className="p-3 text-right">Monto</th>
-              <th className="p-3 text-right">Acciones</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.length === 0 && (
-              <tr>
-                <td colSpan={5} className="p-6 text-center text-slate-500">Aún no tienes movimientos registrados.</td>
-              </tr>
-            )}
-            {items.map((t) => (
-              <tr key={t.id} className="border-t border-slate-100">
-                <td className="p-3 whitespace-nowrap">{t.date}</td>
-                <td className="p-3">{t.description}</td>
-                <td className="p-3">{t.category}</td>
-                <td className={`p-3 text-right font-medium whitespace-nowrap ${t.type === 'INCOME' ? 'text-emerald-600' : 'text-rose-600'}`}>
-                  {t.type === 'INCOME' ? '+' : '-'} {money(t.amount)}
-                </td>
-                <td className="p-3 text-right whitespace-nowrap">
-                  <button onClick={() => openEdit(t)} className="mr-3 text-emerald-700 hover:underline">Editar</button>
-                  <button onClick={() => handleDelete(t)} className="text-rose-600 hover:underline">Eliminar</button>
-                </td>
-              </tr>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <Selector opciones={PESTANAS} valor={tipo} onChange={setTipo} />
+        <div className="flex flex-wrap gap-2">
+          {!esIngreso &&
+            CARGAS_DE_FACTURAS.map((texto) => (
+              <button
+                key={texto}
+                disabled
+                className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-slate-500 disabled:cursor-not-allowed"
+              >
+                {texto} <span className="ml-1 rounded bg-slate-100 px-1.5 py-0.5 text-xs">Próximamente</span>
+              </button>
             ))}
-          </tbody>
-        </table>
+          <button
+            onClick={() => setFormulario({})}
+            disabled={!categorias}
+            className="rounded-lg bg-emerald-600 px-4 py-2 font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+          >
+            + Nuevo {textoDelTipo}
+          </button>
+        </div>
       </div>
 
-      {formOpen && (
-        <Modal title={editing ? 'Editar movimiento' : 'Nuevo movimiento'} onClose={() => setFormOpen(false)}>
-          <TransactionForm initial={editing} onSubmit={handleSave} onCancel={() => setFormOpen(false)} />
+      {(error || errorDeCategorias) && (
+        <p role="alert" className="mb-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error || errorDeCategorias}</p>
+      )}
+
+      {/* key={mes}: al cambiar de mes, la lista empieza de cero en vez de mostrar la del mes anterior. */}
+      {esIngreso ? (
+        <Ingresos key={mes} mes={mes} recarga={recarga} {...acciones} />
+      ) : (
+        <>
+          <div className="mb-4">
+            <Selector opciones={VISTAS_DE_GASTOS} valor={vista} onChange={setVista} />
+          </div>
+          {vista === 'comercio' && <GastosPorComercio key={mes} mes={mes} recarga={recarga} {...acciones} />}
+          {vista === 'categoria' && <GastosPorCategoria key={mes} mes={mes} recarga={recarga} />}
+          {vista === 'producto' && (
+            <GastosPorProducto key={mes} mes={mes} recarga={recarga} nombreDeCategoria={nombreDeCategoria} />
+          )}
+        </>
+      )}
+
+      {formulario && (
+        <Modal title={`${movimiento ? 'Editar' : 'Nuevo'} ${textoDelTipo}`} onClose={() => setFormulario(null)}>
+          <Formulario
+            movimiento={movimiento}
+            categorias={(categorias ?? []).filter((c) => c.tipo === tipo)}
+            onSubmit={handleSave}
+            onCancel={() => setFormulario(null)}
+          />
         </Modal>
       )}
     </div>
