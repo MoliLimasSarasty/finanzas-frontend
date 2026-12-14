@@ -1,27 +1,5 @@
 // Datos de prueba para desarrollar sin backend.
 
-export const mockSummary = {
-  income: 4500000,
-  expenses: 3120000,
-  totalDebt: 18700000,
-  savingsRate: 0.31,
-  monthly: [
-    { month: 'May', ingresos: 4200000, gastos: 3500000 },
-    { month: 'Jun', ingresos: 4200000, gastos: 3300000 },
-    { month: 'Jul', ingresos: 4400000, gastos: 3600000 },
-    { month: 'Ago', ingresos: 4400000, gastos: 3200000 },
-    { month: 'Sep', ingresos: 4500000, gastos: 3400000 },
-    { month: 'Oct', ingresos: 4500000, gastos: 3120000 },
-  ],
-  byCategory: [
-    { name: 'Vivienda', value: 1200000 },
-    { name: 'Alimentación', value: 850000 },
-    { name: 'Transporte', value: 420000 },
-    { name: 'Ocio', value: 300000 },
-    { name: 'Otros', value: 350000 },
-  ],
-}
-
 // Las mismas categorías por defecto que crea el backend.
 export const mockCategories = [
   { id: 1, tipo: 'INGRESO', nombre: 'Salario', color: '#2E7D32', icono: 'briefcase', version: 0 },

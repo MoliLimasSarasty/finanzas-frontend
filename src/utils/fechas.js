@@ -4,6 +4,20 @@ export const hoy = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Ame
 // Mes actual en formato AAAA-MM.
 export const mesActual = () => hoy().slice(0, 7)
 
+export const anioActual = () => Number(hoy().slice(0, 4))
+
+// Meses de un año, de enero a diciembre. En el año actual, solo hasta el mes en curso.
+export const mesesDelAnio = (anio) =>
+  Array.from({ length: 12 }, (_, i) => `${anio}-${String(i + 1).padStart(2, '0')}`).filter((mes) => mes <= mesActual())
+
+// "2026-10" -> "octubre de 2026"
+export const nombreDelMes = (mes) =>
+  new Date(`${mes}-01T00:00:00`).toLocaleDateString('es-CO', { month: 'long', year: 'numeric' })
+
+// "2026-10" -> "oct 26", para los ejes de los gráficos
+export const mesCorto = (mes) =>
+  `${new Date(`${mes}-01T00:00:00`).toLocaleDateString('es-CO', { month: 'short' }).replace('.', '')} ${mes.slice(2, 4)}`
+
 // "2026-01" -> "2025-12"
 export function mesAnterior(mes) {
   const [anio, numero] = mes.split('-').map(Number)

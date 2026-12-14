@@ -1,15 +1,14 @@
 import client from './client'
-import { rangoDelMes } from '../utils/fechas'
-import { mockSummary, mockDebts, mockCategories } from '../data/mock'
+import { mesesDelAnio, rangoDelMes } from '../utils/fechas'
+import { mockDebts, mockCategories } from '../data/mock'
 
 // Datos de prueba por módulo: true usa el mock, false llama al backend.
 // Cada módulo se pasa a false cuando su pantalla se conecta a la API.
-// Movimientos y presupuestos no tienen datos de prueba: siempre necesitan el backend.
+// Movimientos, presupuestos y dashboard no tienen datos de prueba: siempre necesitan el backend.
 // Deudas (y el simulador, que las usa) no existen en el backend: siguen con mock.
 const MOCK = {
   auth: false,
   categorias: false,
-  dashboard: true,
   deudas: true,
 }
 
@@ -61,10 +60,62 @@ export async function reenviarVerificacion() {
   return data
 }
 
-export async function getSummary() {
-  if (MOCK.dashboard) return fake(mockSummary)
-  const { data } = await client.get('/dashboard/summary')
-  return data
+// ---------- Dashboard ----------
+
+// Reúne lo que muestra el resumen de un mes (AAAA-MM). meses son los doce que terminan en él.
+// variacion es el cambio del gasto frente al mes anterior, en porcentaje; null si ese mes no tuvo gastos.
+export async function getResumenDelMes(mes) {
+  const params = { mes }
+  const [resumen, evolucion, ejecucion, categorias] = await Promise.all([
+    client.get('/dashboard/resumen', { params }),
+    client.get('/dashboard/evolucion', { params }),
+    client.get('/presupuestos/ejecucion', { params }),
+    getDistribucion(mes),
+  ])
+  return {
+    mes,
+    resumen: resumen.data,
+    meses: evolucion.data.meses,
+    variacion: evolucion.data.variacionMesAnterior,
+    ejecucion: ejecucion.data,
+    categorias,
+  }
+}
+
+// Reúne lo que muestra el resumen de un año. El backend no tiene consultas anuales: se pide la
+// evolución que termina en diciembre y la distribución de cada mes, y se suman aquí.
+export async function getResumenDelAnio(anio) {
+  const meses = mesesDelAnio(anio)
+  const pedirEvolucion = (a) => client.get('/dashboard/evolucion', { params: { mes: `${a}-12` } })
+  const [actual, anterior, distribuciones] = await Promise.all([
+    pedirEvolucion(anio),
+    pedirEvolucion(anio - 1),
+    Promise.all(meses.map((mes) => getDistribucion(mes, true))),
+  ])
+  const sumar = (lista, campo) => lista.reduce((suma, m) => suma + m[campo], 0)
+  const delAnio = actual.data.meses.slice(0, meses.length)
+  return {
+    anio,
+    meses: delAnio,
+    ingresos: sumar(delAnio, 'ingresos'),
+    gastos: sumar(delAnio, 'gastos'),
+    gastosAnioAnterior: sumar(anterior.data.meses.slice(0, meses.length), 'gastos'), // los mismos meses
+    categorias: sumarPorCategoria(distribuciones),
+  }
+}
+
+// Une las distribuciones de varios meses en una por categoría, de mayor a menor gasto, y cuenta
+// en cuántos meses tuvo límite y en cuántos lo superó.
+function sumarPorCategoria(distribuciones) {
+  const porId = new Map()
+  for (const { categoriaId, nombre, color, icono, total, limite } of distribuciones.flat()) {
+    const c = porId.get(categoriaId) ?? { categoriaId, nombre, color, icono, total: 0, mesesConLimite: 0, mesesExcedidos: 0 }
+    c.total += total
+    if (limite !== null) c.mesesConLimite += 1
+    if (limite !== null && total > limite) c.mesesExcedidos += 1
+    porId.set(categoriaId, c)
+  }
+  return [...porId.values()].sort((a, b) => b.total - a.total)
 }
 
 // ---------- Movimientos (ingresos y gastos) ----------
@@ -138,8 +189,9 @@ export async function getComerciosDelMes(mes) {
 }
 
 // Gasto del mes por categoría, de mayor a menor. participacion es un porcentaje de 0 a 100.
-export async function getDistribucion(mes) {
-  const { data } = await client.get('/dashboard/distribucion', { params: { mes } })
+// Con incluirVacias llegan también las categorías sin gasto en el mes.
+export async function getDistribucion(mes, incluirVacias = false) {
+  const { data } = await client.get('/dashboard/distribucion', { params: { mes, incluirVacias } })
   return data
 }
 

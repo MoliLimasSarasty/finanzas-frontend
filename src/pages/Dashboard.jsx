@@ -1,66 +1,51 @@
-import { useEffect, useState } from 'react'
-import {
-  Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart,
-  ResponsiveContainer, Tooltip, XAxis, YAxis,
-} from 'recharts'
-import StatCard from '../components/StatCard'
-import { getSummary } from '../api/services'
-import { money, percent } from '../utils/format'
+import { useState } from 'react'
+import ResumenDelAnio from '../components/ResumenDelAnio'
+import ResumenDelMes from '../components/ResumenDelMes'
+import Selector from '../components/Selector'
+import { anioActual, mesActual, nombreDelMes } from '../utils/fechas'
 
-const PIE_COLORS = ['#059669', '#0ea5e9', '#f59e0b', '#8b5cf6', '#94a3b8']
+const PERIODOS = [
+  { valor: 'mes', texto: 'Mes' },
+  { valor: 'anio', texto: 'Año' },
+]
+
+// Del año actual hacia atrás: el backend admite movimientos de hasta diez años.
+const ANIOS = Array.from({ length: 11 }, (_, i) => anioActual() - i)
+
+const controlClass = 'rounded-lg border border-slate-300 bg-white px-3 py-2 focus:border-emerald-500 focus:outline-none'
 
 export default function Dashboard() {
-  const [summary, setSummary] = useState(null)
-
-  // useEffect se ejecuta al abrir la página: aquí pedimos los datos.
-  useEffect(() => {
-    getSummary().then(setSummary)
-  }, [])
-
-  if (!summary) return <p>Cargando…</p>
+  const [periodo, setPeriodo] = useState('mes')
+  const [mes, setMes] = useState(mesActual())
+  const [anio, setAnio] = useState(anioActual())
+  const esMes = periodo === 'mes'
 
   return (
     <div>
-      <h2 className="mb-6 text-2xl font-bold">Resumen de octubre</h2>
-
-      <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard title="Ingresos del mes" value={money(summary.income)} tone="green" />
-        <StatCard title="Gastos del mes" value={money(summary.expenses)} tone="red" />
-        <StatCard title="Deuda total" value={money(summary.totalDebt)} />
-        <StatCard title="Tasa de ahorro" value={percent(summary.savingsRate)} tone="green" />
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-2xl font-bold">Resumen de {esMes ? nombreDelMes(mes) : anio}</h2>
+        <div className="flex flex-wrap items-center gap-3">
+          <Selector opciones={PERIODOS} valor={periodo} onChange={setPeriodo} />
+          {esMes ? (
+            <input
+              type="month"
+              value={mes}
+              max={mesActual()}
+              onChange={(e) => e.target.value && setMes(e.target.value)}
+              aria-label="Mes"
+              className={controlClass}
+            />
+          ) : (
+            <select value={anio} onChange={(e) => setAnio(Number(e.target.value))} aria-label="Año" className={controlClass}>
+              {ANIOS.map((a) => (
+                <option key={a} value={a}>{a}</option>
+              ))}
+            </select>
+          )}
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <section className="rounded-xl bg-white p-5 shadow-sm lg:col-span-2">
-          <h3 className="mb-4 font-semibold">Ingresos vs. gastos (últimos 6 meses)</h3>
-          <ResponsiveContainer width="100%" height={280}>
-            <BarChart data={summary.monthly}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} />
-              <XAxis dataKey="month" />
-              <YAxis tickFormatter={(v) => `${v / 1000000}M`} />
-              <Tooltip formatter={(v) => money(v)} />
-              <Legend />
-              <Bar dataKey="ingresos" fill="#059669" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="gastos" fill="#f43f5e" radius={[4, 4, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        </section>
-
-        <section className="rounded-xl bg-white p-5 shadow-sm">
-          <h3 className="mb-4 font-semibold">Gastos por categoría</h3>
-          <ResponsiveContainer width="100%" height={280}>
-            <PieChart>
-              <Pie data={summary.byCategory} dataKey="value" nameKey="name" innerRadius={50} outerRadius={90}>
-                {summary.byCategory.map((_, i) => (
-                  <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />
-                ))}
-              </Pie>
-              <Tooltip formatter={(v) => money(v)} />
-              <Legend />
-            </PieChart>
-          </ResponsiveContainer>
-        </section>
-      </div>
+      {esMes ? <ResumenDelMes mes={mes} /> : <ResumenDelAnio anio={anio} />}
     </div>
   )
 }
