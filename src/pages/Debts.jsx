@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import Confirmacion from '../components/Confirmacion'
 import Modal from '../components/Modal'
 import DebtForm from '../components/DebtForm'
 import { createDebt, deleteDebt, getDebts, updateDebt } from '../api/services'
@@ -8,6 +9,7 @@ export default function Debts() {
   const [debts, setDebts] = useState([])
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState(null) // deuda que se está editando (null = nueva)
+  const [eliminando, setEliminando] = useState(null) // deuda pendiente de confirmar
 
   const load = () => getDebts().then(setDebts)
 
@@ -32,9 +34,9 @@ export default function Debts() {
     load()
   }
 
-  const handleDelete = async (debt) => {
-    if (!window.confirm(`¿Eliminar la deuda "${debt.name}"?`)) return
-    await deleteDebt(debt.id)
+  const handleDelete = async () => {
+    setEliminando(null)
+    await deleteDebt(eliminando.id)
     load()
   }
 
@@ -63,11 +65,24 @@ export default function Debts() {
             <p className="text-sm text-slate-500">Pago mínimo: {money(d.minPayment)}</p>
             <div className="mt-4 flex gap-3 border-t border-slate-100 pt-3 text-sm">
               <button onClick={() => openEdit(d)} className="text-emerald-700 hover:underline">Editar</button>
-              <button onClick={() => handleDelete(d)} className="text-rose-600 hover:underline">Eliminar</button>
+              <button onClick={() => setEliminando(d)} className="text-rose-600 hover:underline">Eliminar</button>
             </div>
           </div>
         ))}
       </div>
+
+      {eliminando && (
+        <Confirmacion
+          titulo="Eliminar deuda"
+          textoAceptar="Eliminar"
+          peligro
+          onAceptar={handleDelete}
+          onCancelar={() => setEliminando(null)}
+        >
+          <p>¿Eliminar la deuda <strong className="break-words text-slate-800">{eliminando.name}</strong>?</p>
+          <p>Esta acción no se puede deshacer.</p>
+        </Confirmacion>
+      )}
 
       {formOpen && (
         <Modal title={editing ? 'Editar deuda' : 'Nueva deuda'} onClose={() => setFormOpen(false)}>

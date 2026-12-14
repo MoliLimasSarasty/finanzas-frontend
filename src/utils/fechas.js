@@ -4,6 +4,12 @@ export const hoy = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Ame
 // Mes actual en formato AAAA-MM.
 export const mesActual = () => hoy().slice(0, 7)
 
+// "2026-01" -> "2025-12"
+export function mesAnterior(mes) {
+  const [anio, numero] = mes.split('-').map(Number)
+  return numero === 1 ? `${anio - 1}-12` : `${anio}-${String(numero - 1).padStart(2, '0')}`
+}
+
 // "2026-02" -> { desde: "2026-02-01", hasta: "2026-02-28" }
 export function rangoDelMes(mes) {
   const [anio, numero] = mes.split('-').map(Number)

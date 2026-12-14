@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import Confirmacion from '../components/Confirmacion'
 import Modal from '../components/Modal'
 import CategoryForm from '../components/CategoryForm'
 import CategoryIcon from '../components/CategoryIcon'
@@ -17,6 +18,7 @@ export default function Categories() {
   const [error, setError] = useState('')
   // null = formulario cerrado; un objeto = la categoría que se está creando o editando
   const [editing, setEditing] = useState(null)
+  const [eliminando, setEliminando] = useState(null) // categoría pendiente de confirmar
 
   const load = () =>
     getCategories()
@@ -50,10 +52,10 @@ export default function Categories() {
   }
 
   // El backend decide si se puede eliminar: responde 409 si la categoría está en uso.
-  const handleDelete = async (category) => {
-    if (!window.confirm(`¿Eliminar la categoría "${category.nombre}"?`)) return
+  const handleDelete = async () => {
+    setEliminando(null)
     try {
-      await deleteCategory(category.id)
+      await deleteCategory(eliminando.id)
       load()
     } catch (err) {
       await recargarSiCambio(err)
@@ -99,7 +101,7 @@ export default function Categories() {
                     </div>
                     <div className="flex shrink-0 gap-3 text-sm">
                       <button onClick={() => setEditing(c)} className="text-emerald-700 hover:underline">Editar</button>
-                      <button onClick={() => handleDelete(c)} className="text-rose-600 hover:underline">Eliminar</button>
+                      <button onClick={() => setEliminando(c)} className="text-rose-600 hover:underline">Eliminar</button>
                     </div>
                   </li>
                 ))}
@@ -108,6 +110,19 @@ export default function Categories() {
           )
         })}
       </div>
+
+      {eliminando && (
+        <Confirmacion
+          titulo="Eliminar categoría"
+          textoAceptar="Eliminar"
+          peligro
+          onAceptar={handleDelete}
+          onCancelar={() => setEliminando(null)}
+        >
+          <p>¿Eliminar la categoría <strong className="break-words text-slate-800">{eliminando.nombre}</strong>?</p>
+          <p>Esta acción no se puede deshacer.</p>
+        </Confirmacion>
+      )}
 
       {editing && (
         <Modal title={editing.id ? 'Editar categoría' : 'Nueva categoría'} onClose={() => setEditing(null)}>

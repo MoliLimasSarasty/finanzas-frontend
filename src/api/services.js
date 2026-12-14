@@ -1,15 +1,14 @@
 import client from './client'
 import { rangoDelMes } from '../utils/fechas'
-import { mockSummary, mockTransactions, mockDebts, mockCategories, mockBudgets } from '../data/mock'
+import { mockSummary, mockDebts, mockCategories } from '../data/mock'
 
 // Datos de prueba por módulo: true usa el mock, false llama al backend.
 // Cada módulo se pasa a false cuando su pantalla se conecta a la API.
-// Movimientos no tiene datos de prueba: siempre necesita el backend.
+// Movimientos y presupuestos no tienen datos de prueba: siempre necesitan el backend.
 // Deudas (y el simulador, que las usa) no existen en el backend: siguen con mock.
 const MOCK = {
   auth: false,
   categorias: false,
-  presupuestos: true,
   dashboard: true,
   deudas: true,
 }
@@ -22,7 +21,6 @@ const fake = (data) => new Promise((resolve) => setTimeout(() => resolve(data), 
 // "Base de datos" en memoria para el modo de prueba (se reinicia al recargar la página).
 let debts = [...mockDebts]
 let categories = [...mockCategories]
-let budgets = [...mockBudgets]
 
 // ---------- Sesión ----------
 
@@ -151,9 +149,6 @@ export async function getDetalleDeCategoria(categoriaId, mes) {
   return data
 }
 
-// Movimientos de prueba: solo los usa Presupuestos, hasta que se conecte al backend.
-export const getTransactions = () => fake(mockTransactions)
-
 // ---------- Categorías ----------
 
 // Cada categoría es { id, tipo, nombre, color, icono, version }. tipo es INGRESO o GASTO.
@@ -234,36 +229,45 @@ export async function deleteDebt(id) {
 
 // ---------- Presupuestos ----------
 
-export async function getBudgets() {
-  if (MOCK.presupuestos) return fake(budgets)
-  const { data } = await client.get('/budgets')
+// Reúne lo que muestra la pantalla de un mes (AAAA-MM). La ejecución trae los totales y lo gastado,
+// pero no el id ni la version, que hacen falta para editar: se toman de la lista de presupuestos.
+// sinPresupuesto son las categorías con gasto y sin límite ese mes.
+export async function getPresupuestosDelMes(mes) {
+  const [lista, ejecucion, distribucion] = await Promise.all([
+    client.get('/presupuestos', { params: { mes } }),
+    client.get('/presupuestos/ejecucion', { params: { mes } }),
+    getDistribucion(mes),
+  ])
+  const porCategoria = new Map(lista.data.map((p) => [p.categoriaId, p]))
+  return {
+    mes,
+    totalPresupuestado: ejecucion.data.totalPlanificado,
+    totalGastado: ejecucion.data.totalEjecutadoPresupuestado,
+    presupuestos: ejecucion.data.categorias
+      .filter((e) => porCategoria.has(e.categoriaId))
+      .map((e) => ({ ...e, id: porCategoria.get(e.categoriaId).id, version: porCategoria.get(e.categoriaId).version })),
+    sinPresupuesto: distribucion.filter((c) => c.limite === null),
+  }
+}
+
+// Responde 409 si la categoría ya tiene presupuesto ese mes.
+export async function crearPresupuesto({ categoriaId, mes, limite }) {
+  const { data } = await client.post('/presupuestos', { categoriaId, mes, limite })
   return data
 }
 
-export async function createBudget(budget) {
-  if (MOCK.presupuestos) {
-    const created = { ...budget, id: Date.now() }
-    budgets = [...budgets, created]
-    return fake(created)
-  }
-  const { data } = await client.post('/budgets', budget)
+// version es la que se leyó al listar: si otra edición la cambió, el backend responde 409.
+export async function cambiarLimite(id, { limite, version }) {
+  const { data } = await client.patch(`/presupuestos/${id}`, { limite, version })
   return data
 }
 
-export async function updateBudget(id, budget) {
-  if (MOCK.presupuestos) {
-    const updated = { ...budget, id }
-    budgets = budgets.map((b) => (b.id === id ? updated : b))
-    return fake(updated)
-  }
-  const { data } = await client.put(`/budgets/${id}`, budget)
-  return data
+export async function eliminarPresupuesto(id) {
+  await client.delete(`/presupuestos/${id}`)
 }
 
-export async function deleteBudget(id) {
-  if (MOCK.presupuestos) {
-    budgets = budgets.filter((b) => b.id !== id)
-    return fake(null)
-  }
-  await client.delete(`/budgets/${id}`)
+// Responde { creados, omitidos }. Los que ya existen en el destino se omiten, sin sobrescribirlos.
+export async function copiarPresupuestos(mesOrigen, mesDestino) {
+  const { data } = await client.post('/presupuestos/copia', { mesOrigen, mesDestino })
+  return data
 }
