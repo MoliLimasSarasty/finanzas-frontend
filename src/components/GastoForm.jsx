@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import Field from './Field'
 import FormButtons from './FormButtons'
 import { inputClass } from './styles'
 import { erroresDeFormulario } from '../api/client'
-import { getComercios } from '../api/services'
+import { getComercios, sugerirCategoria } from '../api/services'
 import { hoy } from '../utils/fechas'
 import { useCarga } from '../utils/useCarga'
 
@@ -29,23 +29,105 @@ export default function GastoForm({ movimiento, categorias, onSubmit, onCancel }
   const [categoriaElegida, setCategoriaElegida] = useState(Boolean(movimiento))
   const [errors, setErrors] = useState({})
   const [saving, setSaving] = useState(false)
+  const [sugerencia, setSugerencia] = useState(null)
+  const [estadoSugerencia, setEstadoSugerencia] = useState('')
+  const [errorDeSugerencia, setErrorDeSugerencia] = useState('')
+  const [consultandoSugerencia, setConsultandoSugerencia] = useState(false)
+  const solicitudSugerencia = useRef(0)
   const { datos: comercios } = useCarga(getComercios, 0) // si falla, solo se pierden las sugerencias
 
-  const change = (e) => setForm({ ...form, [e.target.name]: e.target.value })
+  const dejarCategoriaManual = () => {
+    if (sugerencia && String(form.categoriaId) === String(sugerencia.categoriaId)) {
+      setForm((actual) => ({ ...actual, categoriaId: '' }))
+      setCategoriaElegida(false)
+    }
+    setSugerencia(null)
+  }
+
+  const change = (e) => {
+    const { name, value } = e.target
+    if (name === 'descripcion' || name === 'valorTotal') {
+      solicitudSugerencia.current += 1
+      setConsultandoSugerencia(false)
+      setEstadoSugerencia('')
+      setErrorDeSugerencia('')
+      setForm((actual) => ({
+        ...actual,
+        [name]: value,
+        ...(sugerencia && String(actual.categoriaId) === String(sugerencia.categoriaId) ? { categoriaId: '' } : {}),
+      }))
+      if (sugerencia && String(form.categoriaId) === String(sugerencia.categoriaId)) setCategoriaElegida(false)
+      setSugerencia(null)
+      return
+    }
+    if (name === 'categoriaId') {
+      solicitudSugerencia.current += 1
+      setConsultandoSugerencia(false)
+      setSugerencia(null)
+      setEstadoSugerencia('')
+      setErrorDeSugerencia('')
+    }
+    setForm({ ...form, [name]: value })
+  }
 
   const changeComercio = (e) => {
     const comercio = e.target.value
     const conocido = comercios?.find((c) => c.nombre.toLowerCase() === comercio.trim().toLowerCase())
+    const categoriaFueSugerida = sugerencia && String(form.categoriaId) === String(sugerencia.categoriaId)
+    solicitudSugerencia.current += 1
+    setConsultandoSugerencia(false)
+    setEstadoSugerencia('')
+    setErrorDeSugerencia('')
     setForm({
       ...form,
       comercio,
-      categoriaId: categoriaElegida ? form.categoriaId : (conocido?.categoriaId ?? ''),
+      categoriaId: categoriaElegida && !categoriaFueSugerida ? form.categoriaId : (conocido?.categoriaId ?? ''),
     })
+    if (categoriaFueSugerida) setCategoriaElegida(false)
+    setSugerencia(null)
   }
 
   const changeCategoria = (e) => {
     setCategoriaElegida(e.target.value !== '')
     change(e)
+  }
+
+  const solicitarSugerencia = async () => {
+    const idSolicitud = solicitudSugerencia.current + 1
+    solicitudSugerencia.current = idSolicitud
+    setConsultandoSugerencia(true)
+    setEstadoSugerencia('')
+    setErrorDeSugerencia('')
+    try {
+      const resultado = await sugerirCategoria({
+        descripcion: form.descripcion.trim(),
+        comercio: form.comercio.trim(),
+        importe: Number(form.valorTotal),
+        tipo: 'GASTO',
+      })
+      if (solicitudSugerencia.current !== idSolicitud) return
+      const categoria = categorias.find((c) => String(c.id) === String(resultado.categoriaId))
+      if (resultado.categoriaId == null || resultado.origen === 'NINGUNA') {
+        dejarCategoriaManual()
+        setEstadoSugerencia('No se encontró una categoría sugerida. Elige una manualmente.')
+        return
+      }
+      if (!categoria) {
+        dejarCategoriaManual()
+        setEstadoSugerencia('La categoría sugerida no está en la lista disponible. Elige una manualmente.')
+        return
+      }
+      setForm((actual) => ({ ...actual, categoriaId: String(categoria.id) }))
+      setCategoriaElegida(true)
+      setSugerencia({ categoriaId: categoria.id, nombre: categoria.nombre, origen: resultado.origen })
+    } catch (err) {
+      if (solicitudSugerencia.current === idSolicitud && err.response?.status !== 401) {
+        dejarCategoriaManual()
+        setErrorDeSugerencia('No se pudo consultar una sugerencia. Puedes elegir la categoría manualmente.')
+      }
+    } finally {
+      if (solicitudSugerencia.current === idSolicitud) setConsultandoSugerencia(false)
+    }
   }
 
   const validate = () => {
@@ -111,6 +193,26 @@ export default function GastoForm({ movimiento, categorias, onSubmit, onCancel }
           <Field label="Monto (COP)" error={errors.valorTotal ?? errors.lineas}>
             <input name="valorTotal" type="number" min="0" step="1" value={form.valorTotal} onChange={change} className={inputClass} />
           </Field>
+
+          <div className="mb-4">
+            <button
+              type="button"
+              onClick={solicitarSugerencia}
+              disabled={consultandoSugerencia || !form.descripcion.trim() || !(Number(form.valorTotal) > 0)}
+              className="rounded-lg border border-emerald-600 px-3 py-2 text-sm font-medium text-emerald-700 hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {consultandoSugerencia ? 'Consultando…' : 'Sugerir categoría'}
+            </button>
+            {sugerencia && (
+              <p role="status" className="mt-2 text-sm text-slate-600">
+                {sugerencia.origen === 'IA'
+                  ? 'Sugerencia de IA'
+                  : sugerencia.origen === 'REGLA_USUARIO' ? 'Regla del usuario' : 'Categoría propuesta'}: {sugerencia.nombre}
+              </p>
+            )}
+            {estadoSugerencia && <p role="status" className="mt-2 text-sm text-slate-600">{estadoSugerencia}</p>}
+            {errorDeSugerencia && <p role="status" className="mt-2 text-sm text-amber-700">{errorDeSugerencia}</p>}
+          </div>
 
           <Field label="Categoría" error={errors.categoriaId}>
             <select name="categoriaId" value={form.categoriaId} onChange={changeCategoria} className={inputClass}>
