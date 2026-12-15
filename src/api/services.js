@@ -157,6 +157,41 @@ export async function crearIngreso({ importe, fecha, categoriaId, descripcion })
   return data
 }
 
+export async function sugerirCategoria({ descripcion, comercio, importe, tipo }) {
+  const params = { descripcion, importe, tipo }
+  if (comercio?.trim()) params.comercio = comercio.trim()
+  const { data } = await client.get('/movimientos/sugerencia', { params })
+  return data
+}
+
+export async function sugerirCategoriasEnLote(elementos) {
+  if (!Array.isArray(elementos) || elementos.length < 1 || elementos.length > 50) {
+    throw new Error('El lote debe contener entre 1 y 50 movimientos.')
+  }
+
+  const claves = new Set()
+  for (const elemento of elementos) {
+    if (!elemento.clave || claves.has(elemento.clave)) {
+      throw new Error('Cada movimiento del lote debe tener una clave única.')
+    }
+    claves.add(elemento.clave)
+  }
+
+  const solicitud = {
+    elementos: elementos.map(({ clave, descripcion, comercio, nit, importe, tipo }) => ({
+      clave,
+      descripcion,
+      ...(comercio ? { comercio } : {}),
+      nit: nit ?? null,
+      importe,
+      tipo,
+    })),
+  }
+  const { data } = await client.post('/movimientos/sugerencias', solicitud)
+  const resultadosPorClave = new Map(data.resultados.map((resultado) => [resultado.clave, resultado]))
+  return elementos.map(({ clave }) => resultadosPorClave.get(clave) ?? null)
+}
+
 // El importe no se envía: el backend suma las líneas. Si el comercio es nuevo, se crea con la
 // categoría de la primera línea; si ya existe, el backend ignora categoriaComercioId.
 export async function crearGasto({ fecha, comercio, lineas }) {
@@ -205,9 +240,10 @@ export async function getDetalleDeCategoria(categoriaId, mes) {
 
 // Cada categoría es { id, tipo, nombre, color, icono, version }. tipo es INGRESO o GASTO.
 // La primera consulta de un usuario crea sus categorías por defecto en el backend.
-export async function getCategories() {
-  if (MOCK.categorias) return fake(categories)
-  const { data } = await client.get('/categorias')
+export async function getCategories(tipo) {
+  if (MOCK.categorias) return fake(tipo ? categories.filter((c) => c.tipo === tipo) : categories)
+  const config = tipo ? { params: { tipo } } : undefined
+  const { data } = await client.get('/categorias', config)
   return data
 }
 

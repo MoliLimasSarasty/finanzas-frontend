@@ -36,7 +36,7 @@ export default function Transactions() {
   // null = formulario cerrado; {} = movimiento nuevo; { movimiento } = edición
   const [formulario, setFormulario] = useState(null)
   const [eliminando, setEliminando] = useState(null) // movimiento pendiente de confirmar
-  const { datos: categorias, error: errorDeCategorias } = useCarga(getCategories, 0)
+  const { datos: categorias, error: errorDeCategorias } = useCarga(getCategories, 0, tipo)
 
   const esIngreso = tipo === 'INGRESO'
   const movimiento = formulario?.movimiento
